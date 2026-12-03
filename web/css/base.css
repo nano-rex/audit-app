@@ -254,11 +254,28 @@ button,
 select,
 input,
 textarea {
-  border: 1px solid var(--border-strong);
+  border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   min-height: var(--control-height);
   padding: 0 14px;
   background: var(--surface);
+}
+
+/* opsaudit fields: a hairline at rest, a firmer edge on hover, and on focus an ink
+   border with a soft ring instead of a hard outline. Colours come from the tokens,
+   so every palette and the dark theme follow. */
+input:not([type="checkbox"]):not([type="radio"]):hover,
+select:hover,
+textarea:hover {
+  border-color: var(--border-strong);
+}
+
+input:not([type="checkbox"]):not([type="radio"]):focus,
+select:focus,
+textarea:focus {
+  outline: none;
+  border-color: var(--text);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--text) 10%, transparent);
 }
 
 input[type="checkbox"],

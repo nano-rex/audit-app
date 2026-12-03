@@ -7,8 +7,8 @@
    dark theme apply unchanged. */
 
 :root {
-  --sidebar: 248px;
-  --topbar: 56px;
+  --sidebar: 240px;
+  --topbar: 48px;
   --shadow-sm: 0 1px 2px rgb(16 24 40 / 5%), 0 1px 3px rgb(16 24 40 / 6%);
   --row-hover: color-mix(in srgb, var(--accent-soft) 55%, transparent);
 }
@@ -26,30 +26,48 @@ html[data-theme="dark"] {
   display: flex;
   flex-direction: column;
   width: var(--sidebar);
-  background: var(--surface);
+  /* opsaudit: a quiet, warm-grey sidebar against the white page */
+  background: var(--surface-alt);
   border-right: 1px solid var(--border);
 }
 
 .app-header .brand {
+  display: flex;
   flex: 0 0 auto;
+  align-items: center;
+  gap: 10px;
   min-width: 0;
-  padding: 18px 18px 14px;
-  border-bottom: 1px solid var(--border);
+  height: var(--topbar);
+  padding: 0 12px;
+}
+
+.app-header .brand .brand-logo {
+  flex: 0 0 auto;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--radius-sm);
+}
+
+.app-header .brand-text {
+  display: block;
+  min-width: 0;
 }
 
 .app-header h1 {
   overflow: hidden;
-  font-size: 17px;
-  line-height: 1.25;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--text);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .app-header .brand p {
-  margin-top: 2px;
   overflow: hidden;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 11.5px;
+  line-height: 1.3;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -68,10 +86,10 @@ html[data-theme="dark"] {
 .tabs {
   display: grid;
   align-content: start;
-  gap: 2px;
+  gap: 1px;
   flex: 1 1 auto;
   min-height: 0;
-  padding: 12px 10px;
+  padding: 6px 8px;
   overflow-y: auto;
   overscroll-behavior: contain;
 }
@@ -79,14 +97,15 @@ html[data-theme="dark"] {
 .tabs button {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
   width: 100%;
-  min-height: 40px;
-  padding: 0 12px;
+  min-height: 36px;
+  padding: 6px 10px;
   border: 0;
   border-radius: var(--radius-sm);
   background: transparent;
-  color: var(--text-soft);
+  color: var(--muted);
+  font-size: 14px;
   font-weight: 500;
   text-align: left;
 }
@@ -337,7 +356,7 @@ main {
     inset: 0 auto 0 0;
     z-index: 40;
     width: min(300px, 86vw);
-    background: var(--surface);
+    background: var(--surface-alt);
     border-right: 1px solid var(--border);
     box-shadow: var(--shadow);
     transform: translateX(-102%);
@@ -409,7 +428,8 @@ main {
 .stats article {
   border-color: var(--border);
   border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-sm);
+  /* opsaudit: resting surfaces are flat — a hairline border, no shadow. */
+  box-shadow: none;
 }
 
 h2 {
@@ -455,7 +475,7 @@ h2 {
 [data-user-subtab].active {
   background: var(--surface);
   color: var(--text);
-  box-shadow: var(--shadow-sm);
+  box-shadow: inset 0 0 0 1px var(--border);
 }
 
 /* ---- Lists ---- */
