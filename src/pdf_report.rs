@@ -327,7 +327,7 @@ impl Writer {
             ("Location", location),
             ("Date", format!("{} {}", session.at("audit_date").text(), session.at("audit_time").text()).trim().to_string()),
             ("Auditor", session.at("auditor").text()),
-            ("Audit type", if session.at("audit_type").truthy() { session.at("audit_type").text() } else { "Standard".into() }),
+            ("Audit type", if session.at("audit_type").truthy() { session.at("audit_type").text() } else { "Detailed".into() }),
         ];
         if session.at("closed_at").truthy() {
             fields.push(("Closed", exports::closed_text(session)));

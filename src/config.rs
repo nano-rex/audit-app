@@ -41,8 +41,9 @@ pub const DEFAULT_PRIORITY_LEVELS: [(&str, &str, i64); 5] = [
 // a location once, as a group, and the result applies to all of them.
 pub const AUDIT_STYLES: [&str; 2] = ["Detailed", "Casual"];
 
-/// (name, description, active)
-pub const DEFAULT_AUDIT_TYPES: [(&str, &str, bool); 2] = [("Standard", "Full outlet inspection", true), ("Quick", "Short follow-up inspection", true)];
+/// (name, description, active). Detailed comes from the grading styles (see migrate::seed_audit_styles);
+/// Ad-hoc is the only type whose visit chooses what it covers.
+pub const DEFAULT_AUDIT_TYPES: [(&str, &str, bool); 1] = [("Ad-hoc", "Inspect only chosen locations, zones, or assets", true)];
 
 pub fn default_scoring_settings() -> Value {
     obj([

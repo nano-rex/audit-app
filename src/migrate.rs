@@ -384,6 +384,7 @@ fn upgrade(db: &Db) -> R<()> {
     seed_audit_types(db)?;
     ensure_column(db, "audit_types", "style", "TEXT NOT NULL DEFAULT 'Detailed'")?;
     seed_audit_styles(db)?;
+    seed_adhoc_scope_type(db)?;
     seed_settings(db)?;
     seed_users(db)?;
     // Super accounts belong to the control database, never to an organization.
@@ -627,6 +628,23 @@ fn seed_audit_styles(db: &Db) -> R<()> {
         db.exec("INSERT OR IGNORE INTO audit_types (name, description, active, created_at, style) VALUES (?, ?, 1, ?, ?)", params![name, description, now, name])?;
     }
     set_flag(db, "system.auditStylesSeeded")
+}
+
+/// Once: Ad-hoc is the only audit type whose visit chooses what it covers; Detailed covers the whole
+/// outlet. Standard, Quick and Casual are retired from new scheduling. They are deactivated rather
+/// than deleted so completed audits recorded under those names still resolve their grading style.
+fn seed_adhoc_scope_type(db: &Db) -> R<()> {
+    if flag_set(db, "system.adhocScopeTypeSeeded")? {
+        return Ok(());
+    }
+    let now = clock::now_ms();
+    db.exec(
+        "INSERT OR IGNORE INTO audit_types (name, description, active, created_at, style) VALUES ('Ad-hoc', 'Inspect only chosen locations, zones, or assets', 1, ?, 'Detailed')",
+        params![now],
+    )?;
+    db.exec("UPDATE audit_types SET style = 'Detailed' WHERE name = 'Ad-hoc' AND (style IS NULL OR style = '')", params![])?;
+    db.exec("UPDATE audit_types SET active = 0 WHERE name IN ('Standard', 'Quick', 'Casual')", params![])?;
+    set_flag(db, "system.adhocScopeTypeSeeded")
 }
 
 fn seed_settings(db: &Db) -> R<()> {

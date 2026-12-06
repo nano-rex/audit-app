@@ -233,7 +233,7 @@ impl<'a> SheetWriter<'a> {
             ("Location", location),
             ("Date", Value::str(format!("{} {}", session.at("audit_date").text(), session.at("audit_time").text()).trim())),
             ("Auditor", session.at("auditor").clone()),
-            ("Audit type", if session.at("audit_type").truthy() { session.at("audit_type").clone() } else { "Standard".into() }),
+            ("Audit type", if session.at("audit_type").truthy() { session.at("audit_type").clone() } else { "Detailed".into() }),
         ];
         if session.at("closed_at").truthy() {
             fields.push(("Closed", Value::str(exports::closed_text(session))));

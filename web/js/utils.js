@@ -478,6 +478,10 @@ async function updateScheduleScopeOptions(scope = {}, locations = []) {
 }
 
 function scheduleScopePayload(form) {
+  // Only an Ad-hoc audit chooses what it covers; every other type covers the whole outlet.
+  if ((form.elements.visitAuditType?.value || "") !== "Ad-hoc") {
+    return { scope: "locations", locations: [], zones: [], assets: [] };
+  }
   const scope = form.dataset.scope || "locations";
   return {
     scope,
@@ -562,10 +566,20 @@ function auditStyleOf(name) {
 function updateAuditTypeHint() {
   const form = document.getElementById("schedule-form");
   if (!form) return;
-  const style = auditStyleOf(form.elements.visitAuditType.value);
-  setText("[data-audit-type-hint]", style === "Casual"
-    ? "Casual: assets with the same name in a location are checked once, and the grade applies to all of them."
-    : "Detailed: every asset is checked and graded on its own.");
+  const type = form.elements.visitAuditType.value;
+  const style = auditStyleOf(type);
+  const adhoc = type === "Ad-hoc";
+  setText("[data-audit-type-hint]", adhoc
+    ? "Ad-hoc: choose the locations, zones, or assets this visit covers below."
+    : style === "Casual"
+      ? "Casual: assets with the same name in a location are checked once, and the grade applies to all of them."
+      : "Detailed: every asset is checked and graded on its own. The visit covers the whole outlet.");
+  // Only an Ad-hoc visit picks its coverage; hide the picker for every other type.
+  const scope = form.querySelector(".visit-scope");
+  if (scope) {
+    scope.hidden = !adhoc;
+    if (!adhoc) setScheduleScope("locations");
+  }
 }
 
 // On a phone a filter row shows only its first field (usually search) and a Filters button that

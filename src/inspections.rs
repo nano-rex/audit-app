@@ -190,7 +190,7 @@ pub fn finalize_inspection(db: &Db, session_id: i64, payload: &Value, now: i64) 
         ("audit_date", Value::str(&audit_date)),
         ("audit_time", audit_time),
         ("auditor", payload.get("auditor").cloned().unwrap_or_else(|| "Unnamed Auditor".into())),
-        ("audit_type", text_or(payload.at("auditType"), "Standard")),
+        ("audit_type", text_or(payload.at("auditType"), "Detailed")),
         ("remarks", payload.get("remarks").cloned().unwrap_or_else(|| "".into())),
         ("score", summary.at("score").clone()),
         ("scoring_data_id", Value::Int(save_value(db, &summary)?)),
