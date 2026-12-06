@@ -89,6 +89,10 @@ async function loadInspectionItems() {
     checklistContainer.innerHTML = `<article class="check-item"><div><span>Outlet Required</span><strong>Select an outlet to load inspection items.</strong></div></article>`;
     return;
   }
+  if (form.dataset.auditType === "Standard") {
+    await loadStandardChecklist(outlet);
+    return;
+  }
   const [equipmentResponse, locationResponse, zoneResponse] = await Promise.all([
     authFetch(`/api/equipment?outlet=${encodeURIComponent(outlet)}&view=inspection`),
     authFetch(`/api/locations?outlet=${encodeURIComponent(outlet)}`),
@@ -124,6 +128,60 @@ async function loadInspectionItems() {
   checklistContainer.innerHTML = mergedLocations.length
     ? renderInspectionZones(mergedLocations, zoneData.items, inspectionItems)
     : `<article class="check-item"><div><span>No Items</span><strong>No locations or fixed assets are set up for this outlet yet.</strong></div></article>`;
+  applyInspectionSessionItems();
+  openFirstInspectionLocation();
+  updateInspectionProgress();
+}
+
+// A Standard audit follows the monthly Outlet Inspection Checklist: each criterion is one check,
+// carrying the outlet's proper assets (a "group"), so the criterion → assets layout reuses the
+// same per-item rendering, drafts, progress and completion as an asset audit.
+async function loadStandardChecklist(outlet) {
+  const form = document.getElementById("inspection-form");
+  const response = await authFetch(`/api/setup/standard-checklist?outlet=${encodeURIComponent(outlet)}`);
+  const data = await response.json();
+  inspectionItems = [];
+  const zones = [];
+  (data.sections || []).forEach((section) => {
+    const zoneName = `${section.key} · ${section.label}`;
+    const locations = [];
+    (section.subsections || []).forEach((sub) => {
+      locations.push(sub.label);
+      (sub.items || []).forEach((criterion) => {
+        const assets = criterion.assets || [];
+        inspectionItems.push({
+          id: criterion.key,
+          checklist: true,
+          name: criterion.label,
+          description: criterion.description || "",
+          asset_id: criterion.key,
+          outlet,
+          zone: zoneName,
+          location: sub.label,
+          sectionLabel: sub.label,
+          inspection_criteria: [criterion.label],
+          groupCount: assets.length,
+          groupIds: assets.map((asset) => asset.id),
+          members: assets.map((asset, index) => ({ id: asset.id, label: asset.name || asset.type || `Asset ${index + 1}` })),
+        });
+      });
+    });
+    zones.push({ name: zoneName, locations });
+  });
+  inspectionPageDrafts = new Map();
+  inspectionAffectedDrafts = new Map();
+  inspectionFilter.kind = "";
+  inspectionFilter.category = "";
+  renderInspectionFilter();
+  inspectionLocationEquipment = new Map();
+  inspectionItems.forEach((item) => {
+    if (!inspectionLocationEquipment.has(item.location)) inspectionLocationEquipment.set(item.location, []);
+    inspectionLocationEquipment.get(item.location).push(item);
+  });
+  const mergedLocations = [...new Set(inspectionItems.map((item) => item.location))].map((name) => ({ name }));
+  checklistContainer.innerHTML = mergedLocations.length
+    ? renderInspectionZones(mergedLocations, zones, inspectionItems)
+    : `<article class="check-item"><div><span>No Checklist</span><strong>No checklist criteria are configured yet.</strong></div></article>`;
   applyInspectionSessionItems();
   openFirstInspectionLocation();
   updateInspectionProgress();
@@ -212,7 +270,9 @@ function renderAffectedAssets(row) {
 function affectedFor(row, criterion) {
   const group = inspectionItems.find((item) => String(item.id) === row.dataset.equipmentId);
   const map = affectedMap(row);
-  const members = (group?.members || []).filter((member) => (map[member.id] || []).includes(criterion));
+  let members = (group?.members || []).filter((member) => (map[member.id] || []).includes(criterion));
+  // A failed checklist criterion implicates all its attached assets unless the auditor narrowed it.
+  if (!members.length && group?.checklist) members = group.members || [];
   return members.length ? { affectedIds: members.map((member) => member.id), affectedLabels: Object.fromEntries(members.map((member) => [member.id, member.label])) } : {};
 }
 
@@ -383,7 +443,34 @@ function applyInspectionFilter() {
   updateInspectionProgress();
 }
 
+function checklistItemCard(item) {
+  const assets = item.members || [];
+  const criterion = item.name;
+  return `
+    <article class="check-item inspection-item checklist-item" data-equipment-id="${escapeAttr(String(item.id))}">
+      <div>
+        <span>${escapeHtml(item.location)}</span>
+        <strong>${escapeHtml(item.name)}</strong>
+        ${item.description ? `<small class="muted">${escapeHtml(item.description)}</small>` : ""}
+        ${assets.length ? `<small class="muted">Assets: ${assets.map((asset) => escapeHtml(asset.label)).join(", ")}</small>` : `<small class="muted">No assets attached — set them in Settings → Standard Checklist</small>`}
+      </div>
+      <div class="image-field"><span class="image-field-label">Images</span><div class="image-tiles"><label class="image-pick"><input type="file" name="equipment-${escapeAttr(String(item.id))}-images" accept="image/*" capture="environment" multiple data-equipment-images aria-label="Add images"><span>Choose file</span></label><div class="saved-images" data-saved-images></div></div></div>
+      <div class="criteria-row" data-criterion="${escapeAttr(criterion)}">
+        <label><input type="checkbox" name="equipment-${escapeAttr(String(item.id))}-criterion-0" value="pass" data-inspection-check='${escapeAttr(JSON.stringify({
+          equipmentId: item.id,
+          name: item.name,
+          location: item.location,
+          criterion,
+        }))}'> Pass</label>
+        <input name="equipment-${escapeAttr(String(item.id))}-notes-0" placeholder="Remark if not passed">
+      </div>
+      ${assets.length ? `<section class="affected-assets" data-affected-assets hidden></section>` : ""}
+    </article>
+  `;
+}
+
 function inspectionItemCard(item) {
+  if (item.checklist) return checklistItemCard(item);
   const criteria = parseInspectionCriteria(item.inspection_criteria);
   return `
     <article class="check-item inspection-item" data-equipment-id="${item.id}">
@@ -661,12 +748,12 @@ function collectInspectionPayload(complete = false) {
       items.push({
         ...details,
         equipmentId: row.dataset.equipmentId,
-        ...(equipment?.groupCount > 1 ? { groupIds: equipment.groupIds, groupCount: equipment.groupCount } : {}),
-        location: equipment?.location || equipment?.zone || "",
-        section: equipment?.name || equipment?.asset_id || "Fixed Asset",
+        ...(equipment?.groupCount > 1 || equipment?.checklist ? { groupIds: equipment.groupIds || [], groupCount: equipment.groupCount || 0 } : {}),
+        location: equipment?.checklist ? equipment.sectionLabel : (equipment?.location || equipment?.zone || ""),
+        section: equipment?.checklist ? equipment.sectionLabel : (equipment?.name || equipment?.asset_id || "Fixed Asset"),
         item: criterion,
         // A finding is filed under the item's asset type unless another one was chosen for it.
-        category: details.category || assetTypeOf(equipment || {}),
+        category: equipment?.checklist ? (details.category || "") : (details.category || assetTypeOf(equipment || {})),
         passed,
         notApplicable: false,
         score: passed ? 100 : 0,
@@ -700,11 +787,11 @@ function collectInspectionPayload(complete = false) {
     }
     parseInspectionCriteria(equipment.inspection_criteria).forEach((criterion) => items.push({
       equipmentId: equipment.id,
-      ...(equipment.groupCount > 1 ? { groupIds: equipment.groupIds, groupCount: equipment.groupCount } : {}),
-      location: equipment.location || equipment.zone || "",
-      section: equipment.name || equipment.asset_id || "Fixed Asset",
+      ...(equipment.groupCount > 1 || equipment.checklist ? { groupIds: equipment.groupIds || [], groupCount: equipment.groupCount || 0 } : {}),
+      location: equipment.checklist ? equipment.sectionLabel : (equipment.location || equipment.zone || ""),
+      section: equipment.checklist ? equipment.sectionLabel : (equipment.name || equipment.asset_id || "Fixed Asset"),
       item: criterion,
-      category: assetTypeOf(equipment),
+      category: equipment.checklist ? "" : assetTypeOf(equipment),
       passed: false,
       notApplicable: false,
       score: 0,
@@ -965,6 +1052,7 @@ async function openInspectionSession(id, returnTo = null) {
   form.dataset.visitLocations = JSON.stringify(session.visit_locations || []);
   form.dataset.visitAssets = JSON.stringify(session.visit_scope?.by === "assets" ? session.visit_scope.assets || [] : []);
   form.dataset.auditStyle = session.audit_style || "Detailed";
+  form.dataset.auditType = session.audit_type || "";
   form.dataset.zoneLabel = session.zone || "All Locations";
   inspectionSessionItems = session.items || [];
   form.elements.auditDate.value = session.audit_date || "";

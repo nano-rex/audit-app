@@ -13,7 +13,7 @@ async function resetScheduleForm() {
   // The audit type sets the grading: Detailed (each asset) or Casual (same-name assets together).
   const types = setupOptions.auditTypes || [];
   updateSelectOptions(form.elements.visitAuditType, types, false, "Select audit type");
-  form.elements.visitAuditType.value = types.includes("Detailed") ? "Detailed" : types[0] || "";
+  form.elements.visitAuditType.value = types.includes("Standard") ? "Standard" : types.includes("Detailed") ? "Detailed" : types[0] || "";
   updateAuditTypeHint();
   form.elements.visitPriority.value = "";
   form.elements.dueDate.value = "";

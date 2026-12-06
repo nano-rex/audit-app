@@ -137,6 +137,134 @@ async function loadSetup() {
   populateSettingsForms();
   updateLocationOutletSelect();
   updateZoneOutletSelect();
+  initStandardChecklistSetup();
+}
+
+// ---- Standard Checklist (per outlet): the monthly audit's criteria and their attached assets ----
+let checklistSetupData = null;
+let checklistSetupAssets = [];
+
+function initStandardChecklistSetup() {
+  const select = document.querySelector("[data-checklist-outlet]");
+  if (!select) return;
+  updateSelectOptions(select, setupOptions.outlets || [], true, "Select outlet");
+  if (!select.dataset.wired) {
+    select.dataset.wired = "1";
+    select.addEventListener("change", () => loadStandardChecklistSetup(select.value));
+    document.querySelector("[data-checklist-rebuild]")?.addEventListener("click", rebuildStandardChecklistSetup);
+    const records = document.querySelector("[data-checklist-records]");
+    records?.addEventListener("click", onChecklistRecordsClick);
+    records?.addEventListener("change", onChecklistRecordsChange);
+  }
+}
+
+async function loadStandardChecklistSetup(outlet) {
+  const records = document.querySelector("[data-checklist-records]");
+  const rebuild = document.querySelector("[data-checklist-rebuild]");
+  setText("[data-checklist-message]", "");
+  if (!outlet) { checklistSetupData = null; if (rebuild) rebuild.hidden = true; if (records) records.innerHTML = ""; return; }
+  if (rebuild) rebuild.hidden = false;
+  if (records) records.innerHTML = `<p class="muted">Loading…</p>`;
+  try {
+    const [checklist, equipment] = await Promise.all([
+      authFetch(`/api/setup/standard-checklist?outlet=${encodeURIComponent(outlet)}`).then((response) => response.json()),
+      authFetch(`/api/equipment?outlet=${encodeURIComponent(outlet)}&view=inspection`).then((response) => response.json()),
+    ]);
+    checklistSetupData = checklist;
+    checklistSetupAssets = (equipment.items || []).map((row) => ({ id: row.id, name: row.name || row.asset_id || `Asset ${row.id}`, type: row.type || row.equipment_type || "" }));
+    renderStandardChecklistSetup();
+  } catch (error) {
+    if (records) records.innerHTML = `<p class="muted">${escapeHtml(error.message || "Could not load the checklist.")}</p>`;
+  }
+}
+
+function findChecklistItem(itemKey) {
+  for (const section of checklistSetupData?.sections || []) {
+    for (const sub of section.subsections || []) {
+      const found = (sub.items || []).find((item) => item.key === itemKey);
+      if (found) return found;
+    }
+  }
+  return null;
+}
+
+function currentChecklistIds(itemKey) {
+  return (findChecklistItem(itemKey)?.assets || []).map((asset) => asset.id);
+}
+
+function checklistSetupItemRow(item) {
+  const attached = new Set((item.assets || []).map((asset) => asset.id));
+  const available = checklistSetupAssets.filter((asset) => !attached.has(asset.id));
+  return `
+    <div class="checklist-item-row" data-checklist-item="${escapeAttr(item.key)}">
+      <div class="checklist-item-head"><b>${escapeHtml(item.label)}</b> <small class="muted">${escapeHtml(item.description || "")}</small></div>
+      <div class="checklist-chips">
+        ${(item.assets || []).length
+          ? (item.assets || []).map((asset) => `<span class="chip">${escapeHtml(asset.name)}${asset.type ? ` <small>· ${escapeHtml(asset.type)}</small>` : ""} <button type="button" class="chip-remove" data-remove-asset="${asset.id}" aria-label="Remove">×</button></span>`).join(" ")
+          : `<span class="muted">No assets attached</span>`}
+      </div>
+      <select data-add-asset aria-label="Add asset to ${escapeAttr(item.label)}">
+        <option value="">Add asset…</option>
+        ${available.map((asset) => `<option value="${asset.id}">${escapeHtml(asset.name)}${asset.type ? ` · ${escapeHtml(asset.type)}` : ""}</option>`).join("")}
+      </select>
+    </div>`;
+}
+
+function renderStandardChecklistSetup() {
+  const records = document.querySelector("[data-checklist-records]");
+  if (!records) return;
+  if (!checklistSetupData) { records.innerHTML = ""; return; }
+  records.innerHTML = (checklistSetupData.sections || []).map((section) => `
+    <section class="checklist-section">
+      <h3>${escapeHtml(section.key)} · ${escapeHtml(section.label)}</h3>
+      ${(section.subsections || []).map((sub) => `
+        <div class="checklist-subsection">
+          <h4>${escapeHtml(sub.label)}</h4>
+          ${(sub.items || []).map((item) => checklistSetupItemRow(item)).join("")}
+        </div>`).join("")}
+    </section>`).join("");
+}
+
+async function saveChecklistItem(itemKey, equipmentIds) {
+  const outlet = document.querySelector("[data-checklist-outlet]")?.value;
+  if (!outlet) return;
+  try {
+    checklistSetupData = await requestJson("/api/setup/standard-checklist", "PATCH", { outlet, itemKey, equipmentIds });
+    renderStandardChecklistSetup();
+    setText("[data-checklist-message]", "Saved.");
+  } catch (error) {
+    setText("[data-checklist-message]", error.message || "Could not save.");
+  }
+}
+
+function onChecklistRecordsClick(event) {
+  const remove = event.target.closest("[data-remove-asset]");
+  if (!remove) return;
+  const itemKey = remove.closest("[data-checklist-item]")?.dataset.checklistItem;
+  if (!itemKey) return;
+  const ids = currentChecklistIds(itemKey).filter((id) => String(id) !== remove.dataset.removeAsset);
+  saveChecklistItem(itemKey, ids);
+}
+
+function onChecklistRecordsChange(event) {
+  const add = event.target.closest("[data-add-asset]");
+  if (!add || !add.value) return;
+  const itemKey = add.closest("[data-checklist-item]")?.dataset.checklistItem;
+  if (!itemKey) return;
+  const ids = [...new Set([...currentChecklistIds(itemKey), Number(add.value)])];
+  saveChecklistItem(itemKey, ids);
+}
+
+async function rebuildStandardChecklistSetup() {
+  const outlet = document.querySelector("[data-checklist-outlet]")?.value;
+  if (!outlet || !confirm("Replace this outlet's checklist asset attachments with a fresh auto-attach from the asset register?")) return;
+  try {
+    checklistSetupData = await requestJson("/api/setup/standard-checklist/rebuild", "POST", { outlet });
+    renderStandardChecklistSetup();
+    setText("[data-checklist-message]", "Re-attached from the asset register.");
+  } catch (error) {
+    setText("[data-checklist-message]", error.message || "Could not rebuild.");
+  }
 }
 
 function renderPriorities() {

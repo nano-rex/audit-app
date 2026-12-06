@@ -187,3 +187,33 @@ pub fn delete_priority(ctx: &Ctx, _payload: &Value) -> R<Reply> {
 pub fn delete_audit_type(ctx: &Ctx, _payload: &Value) -> R<Reply> {
     delete_from(ctx, "audit_types")
 }
+
+fn checklist_outlet(payload: &Value) -> R<String> {
+    let outlet = payload.at("outlet").text();
+    if outlet.trim().is_empty() {
+        return Err(bad("Choose an outlet"));
+    }
+    Ok(outlet)
+}
+
+/// Replace the assets attached to one Standard-checklist criterion for an outlet (a hand edit).
+pub fn patch_standard_checklist(_ctx: &Ctx, payload: &Value) -> R<Reply> {
+    let outlet = checklist_outlet(payload)?;
+    let item_key = payload.at("itemKey").text();
+    let ids: Vec<i64> = payload.at("equipmentIds").items().iter()
+        .filter_map(|value| value.as_i64().or_else(|| value.text().parse().ok()))
+        .collect();
+    with_db(|db| {
+        crate::checklist::set_links(db, &outlet, &item_key, &ids)?;
+        crate::api::ok(crate::checklist::checklist_for_outlet(db, &outlet)?)
+    })
+}
+
+/// Re-run the area+keyword auto-attach for an outlet, overwriting its current links.
+pub fn rebuild_standard_checklist(_ctx: &Ctx, payload: &Value) -> R<Reply> {
+    let outlet = checklist_outlet(payload)?;
+    with_db(|db| {
+        crate::checklist::auto_attach(db, &outlet)?;
+        crate::api::ok(crate::checklist::checklist_for_outlet(db, &outlet)?)
+    })
+}

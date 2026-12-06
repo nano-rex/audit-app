@@ -54,6 +54,16 @@
           <div class="list compact-list" data-audit-type-records></div>
         </article>
         <article class="panel settings-wide" data-super-only-setting hidden>
+          <h2>Standard Checklist (per outlet)</h2>
+          <p class="muted">The monthly Standard audit's criteria and the assets each one covers. Assets auto-attach from the outlet's register (by area and name); edit them here. Changes are saved as you make them.</p>
+          <div class="inline-form">
+            <label>Outlet<select data-checklist-outlet><option value="">Select outlet</option></select></label>
+            <button type="button" class="outline" data-checklist-rebuild hidden>Auto-attach from assets</button>
+          </div>
+          <p class="muted" data-checklist-message role="status"></p>
+          <div data-checklist-records></div>
+        </article>
+        <article class="panel settings-wide" data-super-only-setting hidden>
           <h2>Scoring</h2>
           <form id="scoring-settings-form" class="inline-form">
             <label>Pass Mark<input name="passMark" type="number" min="0" max="100"></label>

@@ -121,6 +121,15 @@ CREATE TABLE IF NOT EXISTS priority_levels (
 CREATE TABLE IF NOT EXISTS audit_types (
     id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE, description TEXT, active INTEGER NOT NULL DEFAULT 1, created_at INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS checklist_criteria (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, section_key TEXT NOT NULL, section_label TEXT NOT NULL, subsection_key TEXT NOT NULL,
+    subsection_label TEXT NOT NULL, item_key TEXT NOT NULL UNIQUE, item_label TEXT NOT NULL, description TEXT NOT NULL,
+    sequence INTEGER NOT NULL DEFAULT 0, active INTEGER NOT NULL DEFAULT 1, created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS checklist_asset_links (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, outlet_code TEXT NOT NULL, item_key TEXT NOT NULL, equipment_id INTEGER NOT NULL,
+    created_at INTEGER NOT NULL, UNIQUE(outlet_code, item_key, equipment_id)
+);
 CREATE TABLE IF NOT EXISTS app_settings (key TEXT PRIMARY KEY, value_data_id INTEGER REFERENCES value_sets(id));
 CREATE TABLE IF NOT EXISTS comments (
     id INTEGER PRIMARY KEY AUTOINCREMENT, record_type TEXT NOT NULL, record_id INTEGER NOT NULL, comment TEXT NOT NULL, author TEXT, created_at INTEGER NOT NULL
@@ -385,6 +394,8 @@ fn upgrade(db: &Db) -> R<()> {
     ensure_column(db, "audit_types", "style", "TEXT NOT NULL DEFAULT 'Detailed'")?;
     seed_audit_styles(db)?;
     seed_adhoc_scope_type(db)?;
+    crate::checklist::seed_criteria(db)?;
+    seed_standard_audit_type(db)?;
     seed_settings(db)?;
     seed_users(db)?;
     // Super accounts belong to the control database, never to an organization.
@@ -645,6 +656,24 @@ fn seed_adhoc_scope_type(db: &Db) -> R<()> {
     db.exec("UPDATE audit_types SET style = 'Detailed' WHERE name = 'Ad-hoc' AND (style IS NULL OR style = '')", params![])?;
     db.exec("UPDATE audit_types SET active = 0 WHERE name IN ('Standard', 'Quick', 'Casual')", params![])?;
     set_flag(db, "system.adhocScopeTypeSeeded")
+}
+
+/// Once: Standard returns as the monthly checklist audit (opsaudit's Outlet Inspection Checklist)
+/// and becomes the default type. Quick and Casual stay retired; Detailed and Ad-hoc stay active.
+fn seed_standard_audit_type(db: &Db) -> R<()> {
+    if flag_set(db, "system.standardChecklistSeeded")? {
+        return Ok(());
+    }
+    let now = clock::now_ms();
+    db.exec(
+        "INSERT OR IGNORE INTO audit_types (name, description, active, created_at, style) VALUES ('Standard', 'Full monthly outlet checklist (LS-OPS-INS-01)', 1, ?, 'Detailed')",
+        params![now],
+    )?;
+    db.exec(
+        "UPDATE audit_types SET active = 1, description = 'Full monthly outlet checklist (LS-OPS-INS-01)', style = 'Detailed' WHERE name = 'Standard'",
+        params![],
+    )?;
+    set_flag(db, "system.standardChecklistSeeded")
 }
 
 fn seed_settings(db: &Db) -> R<()> {

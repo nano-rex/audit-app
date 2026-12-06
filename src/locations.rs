@@ -124,7 +124,7 @@ pub fn visit_audit_type(db: &Db, payload: &Value) -> R<String> {
 }
 
 pub fn default_audit_type(db: &Db) -> R<String> {
-    Ok(db.scalar("SELECT name FROM audit_types WHERE active = 1 ORDER BY name = 'Detailed' DESC, id LIMIT 1", params![])?.text())
+    Ok(db.scalar("SELECT name FROM audit_types WHERE active = 1 ORDER BY name = 'Standard' DESC, name = 'Detailed' DESC, id LIMIT 1", params![])?.text())
 }
 
 /// What a visit covers, chosen on one of three tabs: locations (none ticked means all), zones

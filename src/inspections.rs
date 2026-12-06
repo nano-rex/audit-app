@@ -150,8 +150,10 @@ fn as_id(value: &Value) -> Option<i64> {
 fn finding_targets(item: &Value) -> R<Vec<(Option<i64>, String)>> {
     let section = item.at("section").text();
     let group = item.at("groupCount").or(&Value::Int(1)).py_int().map_err(bad)?;
-    if group > 1 {
-        let members: BTreeSet<i64> = item.at("groupIds").items().iter().filter_map(as_id).collect();
+    // A casual group (groupCount > 1) or a checklist criterion with attached assets (which sends
+    // groupIds at any count) files one finding per affected asset.
+    let members: BTreeSet<i64> = item.at("groupIds").items().iter().filter_map(as_id).collect();
+    if group > 1 || !members.is_empty() {
         let affected: Vec<i64> = item.at("affectedIds").items().iter().filter_map(as_id).filter(|id| members.contains(id) || members.is_empty()).collect();
         let labels = item.at("affectedLabels");
         if !affected.is_empty() {

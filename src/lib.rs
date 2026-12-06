@@ -9,6 +9,7 @@ pub mod api;
 pub mod audits;
 pub mod catalog;
 pub mod changes;
+pub mod checklist;
 pub mod clock;
 pub mod common;
 pub mod config;

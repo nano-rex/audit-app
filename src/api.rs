@@ -347,7 +347,7 @@ fn require_auth(ctx: &Ctx) -> R<Option<Reply>> {
     }
     let mut allowed: Vec<&str> = if route == "setup" {
         match path.split('/').nth(3) {
-            Some("priorities" | "audit-types") => vec!["settings"],
+            Some("priorities" | "audit-types" | "standard-checklist") => vec!["settings"],
             Some(section) => vec![section],
             None => Vec::new(),
         }
@@ -575,6 +575,11 @@ fn get(ctx: &Ctx) -> R<Reply> {
             data.set("zones", keep(prepared.data.at("zones"), "outlet_code"));
             return ok(data);
         }
+        "/api/setup/standard-checklist" => {
+            let outlet = ctx.param("outlet").ok_or_else(|| bad("Choose an outlet"))?;
+            accounts::require(&viewer, &outlet)?;
+            return ok(with_db(|db| crate::checklist::checklist_for_outlet(db, &outlet))?);
+        }
         "/api/roles" => return ok(catalog::role_items(is_super_user(&viewer))?),
         "/api/users" => return ok(catalog::users(is_super_user(&viewer))?),
         "/api/notifications" => return ok(crate::work::notifications(viewer.at("id").as_i64().unwrap_or(0))?),
@@ -722,6 +727,8 @@ pub fn find_route(method: &str, path: &str) -> Option<Route> {
         ("POST", "/api/setup/priorities", setup_routes::post_priority),
         ("POST", "/api/setup/audit-types", setup_routes::post_audit_type),
         ("POST", "/api/settings", setup_routes::post_settings),
+        ("POST", "/api/setup/standard-checklist/rebuild", setup_routes::rebuild_standard_checklist),
+        ("PATCH", "/api/setup/standard-checklist", setup_routes::patch_standard_checklist),
         ("POST", "/api/comments", work_routes::post_comment),
         ("POST", "/api/account/databases", accounts_routes::post_database),
         ("PATCH", "/api/account", accounts_routes::patch_account),
