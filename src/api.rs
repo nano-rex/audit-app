@@ -336,9 +336,6 @@ fn require_auth(ctx: &Ctx) -> R<Option<Reply>> {
     if is_super_user(&user) {
         return Ok(None);
     }
-    if route == "settings" && is_company_admin_user(&user) {
-        return Ok(None);
-    }
     if route == "findings" {
         let enabled = with_db(|db| read_setting(db, "system.findingsEnabled", Value::Bool(true)))?;
         if enabled.as_bool() == Some(false) {
@@ -370,6 +367,11 @@ fn require_auth(ctx: &Ctx) -> R<Option<Reply>> {
         if route == "equipment" {
             allowed.extend(["inspections", "outlets"]);
         }
+    }
+    // Company admins manage settings, including the settings-backed setup endpoints
+    // (priorities, audit types, standard checklist), without holding the "settings" page.
+    if allowed.as_slice() == ["settings"] && is_company_admin_user(&user) {
+        return Ok(None);
     }
     if !allowed.is_empty() && !allowed.iter().any(|page| list_has(user.at("permissions"), page)) {
         return Ok(Some(Reply::Json(403, obj([("ok", false.into()), ("error", "You do not have access to this section".into())]))));

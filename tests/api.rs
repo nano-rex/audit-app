@@ -660,3 +660,102 @@ fn the_server_upgrades_and_reopens_its_database() {
     let (_, setup) = client.get("/api/setup");
     assert!(setup.at("departments").items().iter().any(|row| row.at("code").as_str() == Some("QA")));
 }
+
+// ---- The Standard (monthly checklist) audit ----
+
+fn find_checklist_item<'a>(checklist: &'a Value, key: &str) -> Option<&'a Value> {
+    for section in checklist.at("sections").items() {
+        for sub in section.at("subsections").items() {
+            for item in sub.at("items").items() {
+                if item.at("key").as_str() == Some(key) {
+                    return Some(item);
+                }
+            }
+        }
+    }
+    None
+}
+
+#[test]
+fn standard_checklist_attaches_assets_by_area_and_keyword() {
+    let server = Server::start();
+    let mut client = server.admin();
+    assert_eq!(client.post("/api/setup/outlets", obj([("code", "tst".into())])).0, 200);
+    for name in ["Toilets", "Audio Visual", "Server Room"] {
+        assert_eq!(client.post("/api/locations", obj([("outlet", "TST".into()), ("name", name.into())])).0, 200);
+    }
+    let (status, dryer) = client.post("/api/equipment", obj([("name", "Hand Dryer".into()), ("outlet", "TST".into()), ("location", "Toilets".into()), ("serialNumber", "SN-D".into())]));
+    assert_eq!(status, 200, "{}", dryer.to_json());
+    let (status, mic) = client.post("/api/equipment", obj([("name", "Wireless Microphone".into()), ("outlet", "TST".into()), ("location", "Audio Visual".into()), ("serialNumber", "SN-M".into())]));
+    assert_eq!(status, 200, "{}", mic.to_json());
+    let mic_id = mic.at("id").as_i64().unwrap();
+
+    // Standard is a seeded, active audit type.
+    let (_, setup) = client.get("/api/setup");
+    assert!(setup.at("auditTypes").items().iter().any(|row| row.at("name").as_str() == Some("Standard") && row.at("active").truthy()));
+
+    // The checklist auto-builds its asset links on first read.
+    let (status, checklist) = client.get("/api/setup/standard-checklist?outlet=TST");
+    assert_eq!(status, 200, "{}", checklist.to_json());
+    assert_eq!(checklist.at("sections").items().len(), 2);
+    let total: usize = checklist.at("sections").items().iter()
+        .flat_map(|section| section.at("subsections").items().iter().map(|sub| sub.at("items").items().len()).collect::<Vec<_>>())
+        .sum();
+    assert_eq!(total, 91);
+
+    // An equipment-specific criterion matches its asset by keyword, inside its area.
+    let mics = find_checklist_item(&checklist, "microphones").expect("microphones criterion");
+    assert!(mics.at("assets").items().iter().any(|asset| asset.at("id").as_i64() == Some(mic_id)), "{}", mics.to_json());
+
+    // An area-condition criterion takes every asset in the matched area (the dryer in Toilets)...
+    let floors = find_checklist_item(&checklist, "floors_toilets").expect("toilet floors criterion");
+    assert!(floors.at("assets").items().iter().any(|asset| asset.at("name").as_str() == Some("Hand Dryer")));
+    // ...but not an asset from another area.
+    assert!(!floors.at("assets").items().iter().any(|asset| asset.at("id").as_i64() == Some(mic_id)));
+
+    // A criterion whose area has no matching outlet location stays empty for hand-editing.
+    let smoking = find_checklist_item(&checklist, "floors_smoking").expect("smoking floors criterion");
+    assert_eq!(smoking.at("assets").items().len(), 0);
+
+    // A hand edit replaces one criterion's assets.
+    let (status, updated) = client.patch("/api/setup/standard-checklist", obj([("outlet", "TST".into()), ("itemKey", "floors_smoking".into()), ("equipmentIds", Value::Array(vec![Value::Int(mic_id)]))]));
+    assert_eq!(status, 200, "{}", updated.to_json());
+    let smoking = find_checklist_item(&updated, "floors_smoking").expect("smoking floors criterion");
+    assert_eq!(smoking.at("assets").items().iter().filter_map(|asset| asset.at("id").as_i64()).collect::<Vec<_>>(), vec![mic_id]);
+}
+
+#[test]
+fn a_failed_checklist_criterion_files_a_finding_per_asset() {
+    let server = Server::start();
+    let mut client = server.admin();
+    assert_eq!(client.post("/api/setup/outlets", obj([("code", "tst".into())])).0, 200);
+    assert_eq!(client.post("/api/locations", obj([("outlet", "TST".into()), ("name", "Audio Visual".into())])).0, 200);
+    let (_, mic) = client.post("/api/equipment", obj([("name", "Wireless Microphone".into()), ("outlet", "TST".into()), ("location", "Audio Visual".into()), ("serialNumber", "SN-M".into())]));
+    let mic_id = mic.at("id").as_i64().unwrap();
+    let (status, schedule) = client.post("/api/schedules", obj([("outlet", "TST".into()), ("scheduledDate", "2026-11-02".into()), ("auditType", "Standard".into())]));
+    assert_eq!(status, 200, "{}", schedule.to_json());
+    let (_, started) = client.post("/api/schedules/start", obj([("scheduleId", schedule.at("id").clone())]));
+    let session = started.at("id").as_i64().unwrap();
+    let photo = client.photo();
+    let mic_key = mic_id.to_string();
+    let item = obj([
+        ("equipmentId", "microphones".into()),
+        ("section", "Audio Visual Systems".into()),
+        ("item", "Microphones".into()),
+        ("location", "Audio Visual Systems".into()),
+        ("passed", false.into()),
+        ("notes", "Dead battery".into()),
+        ("groupCount", Value::Int(1)),
+        ("groupIds", Value::Array(vec![Value::Int(mic_id)])),
+        ("affectedIds", Value::Array(vec![Value::Int(mic_id)])),
+        ("affectedLabels", obj([(mic_key.as_str(), "Wireless Microphone".into())])),
+        ("images", Value::Array(vec![photo])),
+    ]);
+    let (status, done) = client.patch(&format!("/api/inspection-sessions/{session}"), obj([("items", Value::Array(vec![item])), ("complete", true.into())]));
+    assert_eq!(status, 200, "{}", done.to_json());
+    // One attached asset → one finding, named for that asset (the group branch, not the generic fallback).
+    let (_, findings) = client.get("/api/findings");
+    let list = items(&findings);
+    assert_eq!(list.len(), 1, "{}", findings.to_json());
+    assert!(list[0].at("item_name").py_str().contains("Wireless Microphone"), "{}", list[0].to_json());
+}
