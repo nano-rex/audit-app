@@ -73,8 +73,9 @@ pub fn report_default(key: &str) -> &'static str {
 pub fn default_system_settings() -> Value {
     obj([
         ("findingsEnabled", Value::Bool(true)),
-        // When off, only assets with a failed check need photo evidence before an inspection can be completed.
-        ("requirePhotoEveryAsset", Value::Bool(true)),
+        // Off (the default): only a check that did not pass (one with a remark) needs photo evidence.
+        // On: every inspected asset needs a photo before an inspection can be completed.
+        ("requirePhotoEveryAsset", Value::Bool(false)),
     ])
 }
 

@@ -192,7 +192,10 @@ fn load_assets(db: &Db, outlet: &str) -> R<Vec<Asset>> {
 /// The asset ids that auto-attach to one criterion of an outlet, by area then keyword.
 fn auto_links_for(item_key: &str, subsection_key: &str, assets: &[Asset]) -> Vec<i64> {
     let area = area_keywords(subsection_key);
-    let in_area: Vec<&Asset> = assets.iter().filter(|asset| asset.in_area(area)).collect();
+    // The karaoke rooms are named R-*/M-* rather than "K-Room", so they are recognised by name too.
+    let in_area: Vec<&Asset> = assets.iter()
+        .filter(|asset| asset.in_area(area) || (subsection_key == "k_room" && crate::locations::is_k_room(&asset.location)))
+        .collect();
     if in_area.is_empty() {
         // No recognisable area for this outlet: leave the criterion empty for the user to fill.
         // For clearly equipment-specific criteria still try an outlet-wide keyword match.

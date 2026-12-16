@@ -86,15 +86,7 @@ fn ensure_location(db: &Db, outlet: &str, location: &str, now: i64) -> R<bool> {
         "INSERT INTO locations (outlet_code, name, floor, area, display_order, size, qr_code, created_at) VALUES (?, ?, '', '', ?, '', ?, ?)",
         params![outlet, location, order, location_qr_code(outlet, location), now],
     )?;
-    let locations = db.strings("SELECT name FROM locations WHERE outlet_code = ? ORDER BY name", params![outlet])?;
-    let reference = save_value(db, &strings(&locations))?;
-    match db.row("SELECT id FROM zones WHERE outlet_code = ? AND lower(name) = 'zone-1'", params![outlet])? {
-        Some(zone) => db.exec("UPDATE zones SET locations_data_id = ? WHERE id = ?", params![reference, zone.int("id")])?,
-        None => db.exec(
-            "INSERT INTO zones (outlet_code, name, locations_data_id, description, created_at) VALUES (?, 'Zone-1', ?, 'Default zone containing all locations', ?)",
-            params![outlet, reference, now],
-        )?,
-    };
+    crate::locations::add_locations_to_default_zone(db, outlet, now)?;
     Ok(true)
 }
 

@@ -397,6 +397,7 @@ fn upgrade(db: &Db) -> R<()> {
     crate::checklist::seed_criteria(db)?;
     seed_standard_audit_type(db)?;
     seed_settings(db)?;
+    photos_only_for_failed_checks(db)?;
     seed_users(db)?;
     // Super accounts belong to the control database, never to an organization.
     control::adopt_organization_supers(db)?;
@@ -674,6 +675,19 @@ fn seed_standard_audit_type(db: &Db) -> R<()> {
         params![],
     )?;
     set_flag(db, "system.standardChecklistSeeded")
+}
+
+/// Once: photos are asked for only on checks that did not pass (those given a remark). Databases
+/// that started with "require a photo of every asset" on get it turned off; it can be turned on again.
+fn photos_only_for_failed_checks(db: &Db) -> R<()> {
+    if flag_set(db, "system.photosOnlyForFailedChecks")? {
+        return Ok(());
+    }
+    db.exec(
+        "UPDATE app_settings SET value_data_id = ? WHERE key = 'system.requirePhotoEveryAsset'",
+        params![save_value(db, &Value::Bool(false))?],
+    )?;
+    set_flag(db, "system.photosOnlyForFailedChecks")
 }
 
 fn seed_settings(db: &Db) -> R<()> {

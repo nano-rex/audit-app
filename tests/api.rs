@@ -381,6 +381,37 @@ fn an_audit_goes_from_schedule_to_closure() {
 }
 
 #[test]
+fn only_checks_that_did_not_pass_need_photos() {
+    let server = Server::start();
+    let mut client = server.admin();
+    let (_, session, asset) = audit_setup(&mut client);
+    let path = format!("/api/inspection-sessions/{session}");
+    // A failed check (given a remark) still needs a photo...
+    assert_eq!(client.patch(&path, obj([("items", checks(asset, None, false)), ("complete", true.into())])).0, 409);
+    // ...but an inspection where every check passed completes without one.
+    let (status, done) = client.patch(&path, obj([("items", checks(asset, None, true)), ("complete", true.into())]));
+    assert_eq!(status, 200, "{}", done.to_json());
+    let (_, setup) = client.get("/api/setup");
+    assert_eq!(setup.at("settings").at("system.requirePhotoEveryAsset"), &Value::Bool(false));
+}
+
+#[test]
+fn karaoke_rooms_are_grouped_in_their_own_zone() {
+    let server = Server::start();
+    let mut client = server.admin();
+    assert_eq!(client.post("/api/setup/outlets", obj([("code", "krm".into())])).0, 200);
+    for name in ["Lobby", "R-01", "R-02", "M-01", "Bar"] {
+        assert_eq!(client.post("/api/locations", obj([("outlet", "KRM".into()), ("name", name.into())])).0, 200);
+    }
+    let (_, zones) = client.get("/api/zones?outlet=KRM");
+    let members = |name: &str| -> Vec<String> {
+        items(&zones).iter().find(|zone| zone.at("name").as_str() == Some(name)).map(|zone| zone.at("locations").items().iter().map(|item| item.py_str()).collect()).unwrap_or_default()
+    };
+    assert_eq!(members("K Rooms"), vec!["M-01", "R-01", "R-02"], "{}", zones.to_json());
+    assert_eq!(members("Zone-1"), vec!["Bar", "Lobby"], "{}", zones.to_json());
+}
+
+#[test]
 fn concurrent_completion_creates_one_audit() {
     let server = Server::start();
     let mut client = server.admin();

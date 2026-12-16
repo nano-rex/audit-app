@@ -162,7 +162,12 @@ async function loadStandardChecklist(outlet) {
           inspection_criteria: [criterion.label],
           groupCount: assets.length,
           groupIds: assets.map((asset) => asset.id),
-          members: assets.map((asset, index) => ({ id: asset.id, label: asset.name || asset.type || `Asset ${index + 1}` })),
+          // Assets in the karaoke rooms are named with their room, and listed room by room.
+          members: [...assets].sort((a, b) => Number(isKRoom(b.location)) - Number(isKRoom(a.location)) || String(a.location || "").localeCompare(String(b.location || "")))
+            .map((asset, index) => {
+              const name = asset.name || asset.type || `Asset ${index + 1}`;
+              return { id: asset.id, location: asset.location || "", label: isKRoom(asset.location) ? `${asset.location} · ${name}` : name };
+            }),
         });
       });
     });
@@ -320,7 +325,9 @@ function renderInspectionZones(locations, zones, equipment) {
     normalizedZones.unshift(zoneOne);
   }
   zoneOne.locations = [...new Set([...zoneOne.locations, ...unassigned])];
-  const activeZones = normalizedZones.filter((zone) => zone.locations.length);
+  // The karaoke rooms (R-*, M-*) are inspected together in their own zone, after the others.
+  const kRooms = normalizedZones.filter((zone) => isKRoomsZone(zone.name));
+  const activeZones = [...normalizedZones.filter((zone) => !isKRoomsZone(zone.name)), ...kRooms].filter((zone) => zone.locations.length);
   inspectionLocationZones = new Map(activeZones.flatMap((zone) => zone.locations.map((location) => [location, zone.name])));
   return `<div class="inspection-zone-tabs" role="tablist" aria-label="Inspection zones">
     ${activeZones.map((zone, index) => `<button type="button" class="${index === 0 ? "active" : ""}" data-open-inspection-zone="${escapeAttr(zone.name)}" role="tab" aria-selected="${index === 0}">${escapeHtml(zone.name)} <small data-zone-tab-status="${escapeAttr(zone.name)}">(0%)</small></button>`).join("")}
@@ -334,7 +341,7 @@ function inspectionZoneCard(zoneName, locations, equipment) {
         <h3>${escapeHtml(zoneName)}</h3>
         <span class="status-pill status-untouched" data-zone-status="${escapeAttr(zoneName)}">(0%)</span>
       </header>
-      <div class="inspection-location-nav">
+      <div class="inspection-location-nav${isKRoomsZone(zoneName) || locations.length > 12 ? " compact" : ""}">
         ${locations.map((location, index) => `
           <button class="${index === 0 ? "active" : ""}" type="button" data-open-inspection-location="${escapeAttr(location)}">
             <span>${escapeHtml(location)}</span>
@@ -345,6 +352,30 @@ function inspectionZoneCard(zoneName, locations, equipment) {
       ${locations.map((location) => inspectionLocationShell(location)).join("")}
     </section>
   `;
+}
+
+// The karaoke rooms of an outlet are named R-01, M-01, …; the server keeps them in a "K Rooms" zone.
+function isKRoom(name) {
+  return /^[RM]-[0-9A-Z]/i.test(String(name || "").trim());
+}
+
+function isKRoomsZone(name) {
+  return String(name || "").trim().toLowerCase() === "k rooms";
+}
+
+// A criterion's attached assets in one line: the karaoke rooms' assets counted by room instead of
+// named one by one, so a K-Room criterion with every room's assets stays short.
+function checklistAssetSummary(assets) {
+  const rooms = [...new Set(assets.filter((asset) => isKRoom(asset.location)).map((asset) => asset.location))].sort();
+  const others = assets.filter((asset) => !isKRoom(asset.location)).map((asset) => escapeHtml(asset.label));
+  const parts = [];
+  if (rooms.length) {
+    const count = assets.length - others.length;
+    const shown = rooms.length > 8 ? `${rooms.slice(0, 8).join(", ")} and ${rooms.length - 8} more` : rooms.join(", ");
+    parts.push(`${count} in K Rooms (${escapeHtml(shown)})`);
+  }
+  if (others.length) parts.push(others.length > 12 ? `${others.slice(0, 12).join(", ")} and ${others.length - 12} more` : others.join(", "));
+  return parts.join("; ");
 }
 
 function inspectionLocationShell(location) {
@@ -452,9 +483,9 @@ function checklistItemCard(item) {
         <span>${escapeHtml(item.location)}</span>
         <strong>${escapeHtml(item.name)}</strong>
         ${item.description ? `<small class="muted">${escapeHtml(item.description)}</small>` : ""}
-        ${assets.length ? `<small class="muted">Assets: ${assets.map((asset) => escapeHtml(asset.label)).join(", ")}</small>` : `<small class="muted">No assets attached — set them in Settings → Standard Checklist</small>`}
+        ${assets.length ? `<small class="muted">Assets: ${checklistAssetSummary(assets)}</small>` : `<small class="muted">No assets attached — set them in Settings → Standard Checklist</small>`}
       </div>
-      <div class="image-field"><span class="image-field-label">Images</span><div class="image-tiles"><label class="image-pick"><input type="file" name="equipment-${escapeAttr(String(item.id))}-images" accept="image/*" capture="environment" multiple data-equipment-images aria-label="Add images"><span>Choose file</span></label><div class="saved-images" data-saved-images></div></div></div>
+      <div class="image-field"><span class="image-field-label">Images${photoOfEveryAsset() ? "" : " <small class=\"muted\">(required if not passed)</small>"}</span><div class="image-tiles"><label class="image-pick"><input type="file" name="equipment-${escapeAttr(String(item.id))}-images" accept="image/*" capture="environment" multiple data-equipment-images aria-label="Add images"><span>Choose file</span></label><div class="saved-images" data-saved-images></div></div></div>
       <div class="criteria-row" data-criterion="${escapeAttr(criterion)}">
         <label><input type="checkbox" name="equipment-${escapeAttr(String(item.id))}-criterion-0" value="pass" data-inspection-check='${escapeAttr(JSON.stringify({
           equipmentId: item.id,
@@ -480,7 +511,7 @@ function inspectionItemCard(item) {
         ${item.groupCount > 1 ? `<small class="muted">${item.groupCount} assets with this name here are graded together</small>` : ""}
       </div>
       <button class="outline pass-all" type="button" data-pass-all>Pass all</button>
-      <div class="image-field"><span class="image-field-label">Images</span><div class="image-tiles"><label class="image-pick"><input type="file" name="equipment-${item.id}-images" accept="image/*" capture="environment" multiple data-equipment-images aria-label="Add images"><span>Choose file</span></label><div class="saved-images" data-saved-images></div></div></div>
+      <div class="image-field"><span class="image-field-label">Images${photoOfEveryAsset() ? "" : " <small class=\"muted\">(required if not passed)</small>"}</span><div class="image-tiles"><label class="image-pick"><input type="file" name="equipment-${item.id}-images" accept="image/*" capture="environment" multiple data-equipment-images aria-label="Add images"><span>Choose file</span></label><div class="saved-images" data-saved-images></div></div></div>
       ${criteria.map((criterion, index) => `
         <div class="criteria-row" data-criterion="${escapeAttr(criterion)}">
           <label><input type="checkbox" name="equipment-${item.id}-criterion-${index}" value="pass" data-inspection-check='${escapeAttr(JSON.stringify({
@@ -937,10 +968,15 @@ function openFirstInspectionLocation() {
   if (first) openInspectionLocation(first.dataset.openInspectionLocation);
 }
 
-// Failed checks always need photo evidence; passed ones only when the workflow option asks for every asset.
+// Only a check that did not pass (one given a remark) needs photo evidence, unless the workflow
+// option asks for a photo of every asset.
+function photoOfEveryAsset() {
+  return setupOptions.settings["system.requirePhotoEveryAsset"] === true;
+}
+
 function inspectionItemNeedsPhoto(item) {
   if (item.notApplicable) return false;
-  return !item.passed || setupOptions.settings["system.requirePhotoEveryAsset"] !== false;
+  return !item.passed || photoOfEveryAsset();
 }
 
 // What still stands between a checklist and completion, in the words shown beside the button.
@@ -952,7 +988,7 @@ function inspectionBlockers(payload) {
   if (unchecked.length) blockers.push(`${unchecked.length} check${unchecked.length === 1 ? "" : "s"} still to tick, or to give a remark if failed`);
   if (needPhoto.length) {
     const names = needPhoto.slice(0, 5).join(", ") + (needPhoto.length > 5 ? ` and ${needPhoto.length - 5} more` : "");
-    blockers.push(`a photo for ${names}${setupOptions.settings["system.requirePhotoEveryAsset"] !== false ? " (every inspected item needs one)" : ""}`);
+    blockers.push(`a photo for ${names}${photoOfEveryAsset() ? " (every inspected item needs one)" : " (checks that did not pass need one)"}`);
   }
   return blockers;
 }
@@ -987,10 +1023,10 @@ function updateInspectionActions(progress, payload) {
 
 function validateInspectionComplete(payload) {
   if (!payload.items.length) return "No inspection items are loaded for this location.";
-  const missingImage = payload.items.find((item) => inspectionItemNeedsPhoto(item) && !item.images.length);
-  if (missingImage) return `Upload image(s) for ${missingImage.section}.`;
   const missingRemark = payload.items.find((item) => !item.passed && !item.notApplicable && !item.notes.trim());
   if (missingRemark) return `Enter a remark for unchecked criterion: ${missingRemark.section} - ${missingRemark.item}.`;
+  const missingImage = payload.items.find((item) => inspectionItemNeedsPhoto(item) && !item.images.length);
+  if (missingImage) return `Upload image(s) for ${missingImage.section}${missingImage.passed ? "" : ` - ${missingImage.item} (not passed)`}.`;
   // In a casual audit, every issue of a group belongs to at least one of its assets.
   const unassigned = payload.items.find((item) => Number(item.groupCount) > 1 && !item.passed && !item.notApplicable && !(item.affectedIds || []).length);
   if (unassigned) return `Choose which ${unassigned.section} assets have "${unassigned.item}" (Affected assets, below its checks).`;

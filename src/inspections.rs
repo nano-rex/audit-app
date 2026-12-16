@@ -114,9 +114,9 @@ pub fn repair_item_details(db: &Db) -> R<()> {
     Ok(())
 }
 
-/// A failed check always needs a photo; a passed one only when every inspected asset must have one.
+/// A failed check always needs a photo; a passed one only when the "every asset" option is on.
 fn require_photo_evidence(items: &[Value], settings: &Value) -> R<()> {
-    let every_asset = settings.at("system.requirePhotoEveryAsset").as_bool() != Some(false);
+    let every_asset = settings.at("system.requirePhotoEveryAsset").as_bool() == Some(true);
     for item in items {
         if item.at("notApplicable").truthy() || item.at("images").truthy() {
             continue;

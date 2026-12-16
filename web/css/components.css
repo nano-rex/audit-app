@@ -2908,3 +2908,15 @@ people view: a card per person {
   color: inherit;
 }
 .checklist-item-row select[data-add-asset] { max-width: 22rem; }
+
+/* Many locations (e.g. the K Rooms zone's R-*, M-* rooms) as small chips rather than wide cards. */
+.inspection-location-nav.compact {
+  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  gap: 6px;
+}
+
+.inspection-location-nav.compact button {
+  min-height: 40px;
+  padding: 4px 8px;
+  font-size: 0.9em;
+}

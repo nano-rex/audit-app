@@ -230,24 +230,40 @@ pub fn assign_equipment(db: &Db, outlet: &str, name: &str, identifiers: &Value) 
     Ok(())
 }
 
-/// Every location of the outlet in its default zone, "Zone-1".
+/// The karaoke rooms of an outlet are named R-01, R-02, … and M-01, …: they are inspected together
+/// in their own zone, "K Rooms", so they don't crowd the outlet's other locations.
+pub const K_ROOMS_ZONE: &str = "K Rooms";
+
+pub fn is_k_room(name: &str) -> bool {
+    let mut chars = name.trim().chars();
+    matches!(chars.next(), Some('R' | 'r' | 'M' | 'm')) && chars.next() == Some('-') && chars.next().is_some_and(|c| c.is_ascii_alphanumeric())
+}
+
+/// Every location of the outlet in a default zone: the karaoke rooms (R-*, M-*) in "K Rooms", the
+/// rest in "Zone-1". Both are rebuilt from the outlet's locations each time.
 pub fn add_locations_to_default_zone(db: &Db, outlet: &str, now: i64) -> R<()> {
     let now = if now == 0 { crate::clock::now_ms() } else { now };
     let locations = db.strings("SELECT name FROM locations WHERE outlet_code = ? ORDER BY name", params![outlet])?;
     if locations.is_empty() {
         return Ok(());
     }
-    let reference = save_value(db, &crate::json::strings(&locations))?;
-    match db.row("SELECT id, locations_data_id FROM zones WHERE outlet_code = ? AND lower(name) = 'zone-1'", params![outlet])? {
-        Some(existing) => {
-            db.exec("UPDATE zones SET locations_data_id = ? WHERE id = ?", params![reference, existing.int("id")])?;
-        }
-        None => {
-            db.exec(
-                "INSERT OR IGNORE INTO zones (outlet_code, name, locations_data_id, description, created_at) VALUES (?, 'Zone-1', ?, 'Default inspection zone', ?)",
-                params![outlet, reference, now],
-            )?;
-        }
+    let (rooms, others): (Vec<String>, Vec<String>) = locations.into_iter().partition(|name| is_k_room(name));
+    set_default_zone(db, outlet, "Zone-1", "Default inspection zone", &others, now)?;
+    set_default_zone(db, outlet, K_ROOMS_ZONE, "Karaoke rooms (R-*, M-*)", &rooms, now)
+}
+
+fn set_default_zone(db: &Db, outlet: &str, name: &str, description: &str, members: &[String], now: i64) -> R<()> {
+    let existing = db.row("SELECT id FROM zones WHERE outlet_code = ? AND lower(name) = lower(?)", params![outlet, name])?;
+    if existing.is_none() && members.is_empty() {
+        return Ok(());
     }
+    let reference = save_value(db, &crate::json::strings(members))?;
+    match existing {
+        Some(zone) => db.exec("UPDATE zones SET locations_data_id = ? WHERE id = ?", params![reference, zone.int("id")])?,
+        None => db.exec(
+            "INSERT OR IGNORE INTO zones (outlet_code, name, locations_data_id, description, created_at) VALUES (?, ?, ?, ?, ?)",
+            params![outlet, name, reference, description, now],
+        )?,
+    };
     Ok(())
 }
