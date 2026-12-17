@@ -270,6 +270,28 @@
   line-height: 1.4;
 }
 
+/* A criterion's attached assets read apart from the question: blue, on a light blue band. */
+#inspection-form .inspection-item .criterion-assets {
+  justify-self: start;
+  margin-top: 4px;
+  padding: 3px 8px;
+  border-left: 3px solid var(--blue);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  background: color-mix(in srgb, var(--blue) 9%, var(--surface));
+  color: var(--blue);
+  font-size: 12.5px;
+}
+
+#inspection-form .inspection-item .criterion-assets b {
+  margin-right: 4px;
+  font-weight: 700;
+}
+
+/* The same colour for the assets chosen when a check fails. */
+#inspection-form .affected-asset > label b {
+  color: var(--blue);
+}
+
 #inspection-form .inspection-item .setup-hint {
   color: var(--orange);
   font-size: 12px;

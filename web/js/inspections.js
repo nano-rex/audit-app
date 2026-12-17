@@ -488,7 +488,7 @@ function checklistItemCard(item) {
       <div>
         <strong>${escapeHtml(item.name)}</strong>
         ${item.description ? `<small class="muted">${escapeHtml(item.description)}</small>` : ""}
-        ${assets.length ? `<small class="muted">Assets: ${checklistAssetSummary(assets)}</small>` : canEditChecklistSetup() ? `<small class="setup-hint">No assets attached — set them in Settings → Standard Checklist</small>` : ""}
+        ${assets.length ? `<small class="criterion-assets"><b>Assets</b> ${checklistAssetSummary(assets)}</small>` : canEditChecklistSetup() ? `<small class="setup-hint">No assets attached — set them in Settings → Standard Checklist</small>` : ""}
       </div>
       <div class="image-field"><span class="image-field-label">Images${photoOfEveryAsset() ? "" : " <small class=\"muted\">(required if not passed)</small>"}</span><div class="image-tiles"><label class="image-pick"><input type="file" name="equipment-${escapeAttr(String(item.id))}-images" accept="image/*" capture="environment" multiple data-equipment-images aria-label="Add images"><span>Choose file</span></label><div class="saved-images" data-saved-images></div></div></div>
       <div class="criteria-row" data-criterion="${escapeAttr(criterion)}">
