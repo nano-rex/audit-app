@@ -138,7 +138,6 @@ fn equipment_keywords(item_key: &str) -> Option<&'static [&'static str]> {
         "remote_controls" => &["remote"],
         "lightings_av" => &["light", "lamp", "led", "par can", "spotlight"],
         "lighting_corridors" => &["light", "lamp", "led", "downlight"],
-        "kod_system" => &["kod", "karaoke", "song", "jukebox"],
         "room_service_panel" => &["panel", "service station", "call system"],
         "exhaust_hood" => &["exhaust", "hood", "extractor"],
         "chiller_freezer" => &["chiller", "freezer", "fridge", "refriger", "cold room"],
@@ -184,6 +183,14 @@ impl Asset {
     fn has_area(&self) -> bool {
         self.in_k_room() || TEMPLATE.iter().any(|row| row.2 != "k_room" && self.in_area(area_keywords(row.2)))
     }
+    /// A KOD player: an asset named (or typed) "KOD PLAYER…", in any case or spacing.
+    fn is_kod_player(&self) -> bool {
+        let starts = |text: &str| {
+            let squashed: String = text.to_lowercase().chars().filter(|c| c.is_alphanumeric()).collect();
+            squashed.starts_with("kodplayer")
+        };
+        starts(&self.name) || starts(&self.atype)
+    }
     fn matches_keyword(&self, keywords: &[&str]) -> bool {
         let name = self.name.to_lowercase();
         let atype = self.atype.to_lowercase();
@@ -212,6 +219,10 @@ fn load_assets(db: &Db, outlet: &str) -> R<Vec<Asset>> {
 ///   has none, it may take matching assets placed in no checklist area, but never another area's:
 ///   the entrance's Doors do not take the karaoke rooms' doors.
 fn auto_links_for(item_key: &str, subsection_key: &str, assets: &[Asset]) -> Vec<i64> {
+    // The KOD System check covers the outlet's KOD players, wherever they stand (the rooms too).
+    if item_key == "kod_system" {
+        return assets.iter().filter(|asset| asset.is_kod_player()).map(|asset| asset.id).collect();
+    }
     let in_area: Vec<&Asset> = assets.iter().filter(|asset| asset.belongs_to(subsection_key)).collect();
     match equipment_keywords(item_key) {
         Some(keywords) => {
@@ -257,6 +268,25 @@ pub fn rebuild_unedited_links(db: &Db) -> R<usize> {
         auto_attach(db, &row.str("outlet_code"))?;
     }
     Ok(outlets.len())
+}
+
+/// Re-link one criterion of every outlet from the current asset register, after a change to how
+/// that criterion's assets are matched. Other criteria, edited by hand or not, are left alone.
+pub fn rebuild_item_links(db: &Db, item_key: &str) -> R<()> {
+    let row = TEMPLATE.iter().find(|row| row.4 == item_key).ok_or_else(|| crate::error::bad("Unknown checklist item"))?;
+    let outlets = db.rows("SELECT DISTINCT outlet_code FROM checklist_asset_links", params![])?;
+    let now = crate::clock::now_ms();
+    for outlet in outlets.iter().map(|row| row.str("outlet_code")) {
+        let assets = load_assets(db, &outlet)?;
+        db.exec("DELETE FROM checklist_asset_links WHERE outlet_code = ? AND item_key = ?", params![outlet, item_key])?;
+        for id in auto_links_for(item_key, row.2, &assets) {
+            db.exec(
+                "INSERT OR IGNORE INTO checklist_asset_links (outlet_code, item_key, equipment_id, created_at) VALUES (?, ?, ?, ?)",
+                params![outlet, item_key, id, now],
+            )?;
+        }
+    }
+    Ok(())
 }
 
 /// Replace the asset links of one criterion (a hand edit).

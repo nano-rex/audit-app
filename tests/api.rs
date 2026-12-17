@@ -770,6 +770,9 @@ fn standard_checklist_keeps_each_area_to_its_own_assets() {
     let room_speaker = add("Speaker", "R-02", "SN-2");
     let rack = add("Network Rack", "Server Room", "SN-3");
     let office_door = add("Office Door", "Office", "SN-4");
+    let room_player = add("KOD PLAYER R-01", "R-01", "SN-5");
+    let server_player = add("Kod Player 2", "Server Room", "SN-6");
+    let kod_remote = add("KOD Remote", "R-02", "SN-7");
     let ids = |item: &Value| item.at("assets").items().iter().filter_map(|asset| asset.at("id").as_i64()).collect::<Vec<_>>();
 
     let (status, checklist) = client.get("/api/setup/standard-checklist?outlet=TSK");
@@ -784,6 +787,10 @@ fn standard_checklist_keeps_each_area_to_its_own_assets() {
     assert!(room_floors.contains(&room_door) && room_floors.contains(&room_speaker) && !room_floors.contains(&rack), "{room_floors:?}");
     // The outlet's sound system check does not take a room's speaker.
     assert!(!ids(find_checklist_item(&checklist, "sound_system").expect("sound system")).contains(&room_speaker));
+    // The KOD System check takes every KOD player, in the rooms too, and nothing else named KOD.
+    let kod = ids(find_checklist_item(&checklist, "kod_system").expect("kod system"));
+    assert_eq!(kod, vec![room_player, server_player]);
+    assert!(!kod.contains(&kod_remote));
 }
 
 #[test]

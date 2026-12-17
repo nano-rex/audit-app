@@ -401,6 +401,11 @@ fn upgrade(db: &Db) -> R<()> {
         crate::checklist::rebuild_unedited_links(db)?;
         set_flag(db, "system.checklistLinksAreaFix")?;
     }
+    // The KOD System check now takes the outlet's KOD players (in the rooms too), not keyword guesses.
+    if !flag_set(db, "system.checklistKodPlayers")? {
+        crate::checklist::rebuild_item_links(db, "kod_system")?;
+        set_flag(db, "system.checklistKodPlayers")?;
+    }
     seed_standard_audit_type(db)?;
     seed_settings(db)?;
     photos_only_for_failed_checks(db)?;
