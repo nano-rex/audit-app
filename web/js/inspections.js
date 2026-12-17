@@ -141,10 +141,10 @@ async function loadStandardChecklist(outlet) {
   const response = await authFetch(`/api/setup/standard-checklist?outlet=${encodeURIComponent(outlet)}`);
   const data = await response.json();
   inspectionItems = [];
-  const zones = [];
+  // The checklist's front-of-house / back-of-house split is not shown: every area is one list.
+  const zoneName = "Checklist";
+  const locations = [];
   (data.sections || []).forEach((section) => {
-    const zoneName = `${section.key} · ${section.label}`;
-    const locations = [];
     (section.subsections || []).forEach((sub) => {
       locations.push(sub.label);
       (sub.items || []).forEach((criterion) => {
@@ -171,8 +171,8 @@ async function loadStandardChecklist(outlet) {
         });
       });
     });
-    zones.push({ name: zoneName, locations });
   });
+  const zones = [{ name: zoneName, locations }];
   inspectionPageDrafts = new Map();
   inspectionAffectedDrafts = new Map();
   inspectionFilter.kind = "";
@@ -329,18 +329,21 @@ function renderInspectionZones(locations, zones, equipment) {
   const kRooms = normalizedZones.filter((zone) => isKRoomsZone(zone.name));
   const activeZones = [...normalizedZones.filter((zone) => !isKRoomsZone(zone.name)), ...kRooms].filter((zone) => zone.locations.length);
   inspectionLocationZones = new Map(activeZones.flatMap((zone) => zone.locations.map((location) => [location, zone.name])));
-  return `<div class="inspection-zone-tabs" role="tablist" aria-label="Inspection zones">
+  // With one zone there is nothing to switch between: no tabs, no zone heading.
+  const single = activeZones.length === 1;
+  const tabs = single ? "" : `<div class="inspection-zone-tabs" role="tablist" aria-label="Inspection zones">
     ${activeZones.map((zone, index) => `<button type="button" class="${index === 0 ? "active" : ""}" data-open-inspection-zone="${escapeAttr(zone.name)}" role="tab" aria-selected="${index === 0}">${escapeHtml(zone.name)} <small data-zone-tab-status="${escapeAttr(zone.name)}">(0%)</small></button>`).join("")}
-  </div>${activeZones.map((zone) => inspectionZoneCard(zone.name, zone.locations, equipment)).join("")}`;
+  </div>`;
+  return `${tabs}${activeZones.map((zone) => inspectionZoneCard(zone.name, zone.locations, equipment, !single)).join("")}`;
 }
 
-function inspectionZoneCard(zoneName, locations, equipment) {
+function inspectionZoneCard(zoneName, locations, equipment, withHeader = true) {
   return `
     <section class="inspection-zone" data-inspection-zone="${escapeAttr(zoneName)}">
-      <header>
+      ${withHeader ? `<header>
         <h3>${escapeHtml(zoneName)}</h3>
         <span class="status-pill status-untouched" data-zone-status="${escapeAttr(zoneName)}">(0%)</span>
-      </header>
+      </header>` : ""}
       <div class="inspection-location-nav${isKRoomsZone(zoneName) || locations.length > 12 ? " compact" : ""}">
         ${locations.map((location, index) => `
           <button class="${index === 0 ? "active" : ""}" type="button" data-open-inspection-location="${escapeAttr(location)}">

@@ -214,15 +214,14 @@ function renderStandardChecklistSetup() {
   const records = document.querySelector("[data-checklist-records]");
   if (!records) return;
   if (!checklistSetupData) { records.innerHTML = ""; return; }
-  records.innerHTML = (checklistSetupData.sections || []).map((section) => `
-    <section class="checklist-section">
-      <h3>${escapeHtml(section.key)} · ${escapeHtml(section.label)}</h3>
-      ${(section.subsections || []).map((sub) => `
+  // One list of areas: the front-of-house / back-of-house split is not shown.
+  const subsections = (checklistSetupData.sections || []).flatMap((section) => section.subsections || []);
+  records.innerHTML = `<section class="checklist-section">${subsections.map((sub) => `
         <div class="checklist-subsection">
           <h4>${escapeHtml(sub.label)}</h4>
           ${(sub.items || []).map((item) => checklistSetupItemRow(item)).join("")}
         </div>`).join("")}
-    </section>`).join("");
+    </section>`;
 }
 
 async function saveChecklistItem(itemKey, equipmentIds) {
