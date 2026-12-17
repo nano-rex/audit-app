@@ -395,6 +395,12 @@ fn upgrade(db: &Db) -> R<()> {
     seed_audit_styles(db)?;
     seed_adhoc_scope_type(db)?;
     crate::checklist::seed_criteria(db)?;
+    // Assets were matched across areas (the karaoke rooms' doors under the entrance's Doors):
+    // rebuild once with the corrected matching, keeping any outlet edited by hand.
+    if !flag_set(db, "system.checklistLinksAreaFix")? {
+        crate::checklist::rebuild_unedited_links(db)?;
+        set_flag(db, "system.checklistLinksAreaFix")?;
+    }
     seed_standard_audit_type(db)?;
     seed_settings(db)?;
     photos_only_for_failed_checks(db)?;

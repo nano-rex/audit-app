@@ -756,6 +756,39 @@ fn standard_checklist_attaches_assets_by_area_and_keyword() {
 }
 
 #[test]
+fn standard_checklist_keeps_each_area_to_its_own_assets() {
+    let server = Server::start();
+    let mut client = server.admin();
+    assert_eq!(client.post("/api/setup/outlets", obj([("code", "tsk".into())])).0, 200);
+    for name in ["Entrance", "R-01", "R-02", "Server Room", "Office"] {
+        assert_eq!(client.post("/api/locations", obj([("outlet", "TSK".into()), ("name", name.into())])).0, 200);
+    }
+    let mut add = |name: &str, location: &str, serial: &str| {
+        let (status, row) = client.post("/api/equipment", obj([("name", name.into()), ("outlet", "TSK".into()), ("location", location.into()), ("serialNumber", serial.into())]));
+        assert_eq!(status, 200, "{}", row.to_json());
+        row.at("id").as_i64().unwrap()
+    };
+    let room_door = add("Room Door", "R-01", "SN-1");
+    let room_speaker = add("Speaker", "R-02", "SN-2");
+    let rack = add("Network Rack", "Server Room", "SN-3");
+    let office_door = add("Office Door", "Office", "SN-4");
+    let ids = |item: &Value| item.at("assets").items().iter().filter_map(|asset| asset.at("id").as_i64()).collect::<Vec<_>>();
+
+    let (status, checklist) = client.get("/api/setup/standard-checklist?outlet=TSK");
+    assert_eq!(status, 200, "{}", checklist.to_json());
+    // The entrance has no door of its own: it takes the door placed in no checklist area, never a room's.
+    let doors = ids(find_checklist_item(&checklist, "doors").expect("entrance doors"));
+    assert!(!doors.contains(&room_door), "{doors:?}");
+    assert_eq!(doors, vec![office_door]);
+    // The karaoke rooms' checks take the rooms' assets, and not the Server Room's.
+    assert_eq!(ids(find_checklist_item(&checklist, "doors_kroom").expect("room doors")), vec![room_door]);
+    let room_floors = ids(find_checklist_item(&checklist, "floors_kroom").expect("room floors"));
+    assert!(room_floors.contains(&room_door) && room_floors.contains(&room_speaker) && !room_floors.contains(&rack), "{room_floors:?}");
+    // The outlet's sound system check does not take a room's speaker.
+    assert!(!ids(find_checklist_item(&checklist, "sound_system").expect("sound system")).contains(&room_speaker));
+}
+
+#[test]
 fn a_failed_checklist_criterion_files_a_finding_per_asset() {
     let server = Server::start();
     let mut client = server.admin();

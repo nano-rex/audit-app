@@ -114,7 +114,8 @@ fn area_keywords(subsection_key: &str) -> &'static [&'static str] {
         "corridors_walkways" => &["corridor", "walkway", "hallway", "passage"],
         "toilets" => &["toilet", "washroom", "restroom", "lavatory"],
         "smoking_room" => &["smoking", "smoke"],
-        "k_room" => &["k-room", "k room", "kroom", "karaoke room", "room"],
+        // Only the karaoke rooms: a bare "room" would take the Server, Super and Smoking Rooms too.
+        "k_room" => &["k-room", "k room", "kroom", "karaoke room", "karaoke"],
         "audio_visual" => &["audio", "visual", "a/v", "av", "sound"],
         "bar_kitchen" => &["bar", "kitchen", "pantry"],
         "storage_area" => &["storage", "store", "stock", "warehouse"],
@@ -167,6 +168,22 @@ impl Asset {
         let location = self.location.to_lowercase();
         keywords.iter().any(|kw| loose_contains(&zone, kw) || loose_contains(&location, kw))
     }
+    /// A karaoke room's asset: in an R-*/M-* location, the K Rooms zone, or a "K-Room" place.
+    fn in_k_room(&self) -> bool {
+        crate::locations::is_k_room(&self.location) || self.in_area(area_keywords("k_room"))
+    }
+    /// Whether the asset stands in a subsection's area. A karaoke room's assets belong to the
+    /// K-Room checks only, so a room's door or speaker never joins the entrance or the AV checks.
+    fn belongs_to(&self, subsection_key: &str) -> bool {
+        if subsection_key == "k_room" {
+            return self.in_k_room();
+        }
+        !self.in_k_room() && self.in_area(area_keywords(subsection_key))
+    }
+    /// Whether the asset's location is one of the checklist's areas at all.
+    fn has_area(&self) -> bool {
+        self.in_k_room() || TEMPLATE.iter().any(|row| row.2 != "k_room" && self.in_area(area_keywords(row.2)))
+    }
     fn matches_keyword(&self, keywords: &[&str]) -> bool {
         let name = self.name.to_lowercase();
         let atype = self.atype.to_lowercase();
@@ -190,31 +207,23 @@ fn load_assets(db: &Db, outlet: &str) -> R<Vec<Asset>> {
 }
 
 /// The asset ids that auto-attach to one criterion of an outlet, by area then keyword.
+/// - An area-wide criterion (floors, cleanliness, …) takes every asset in its area.
+/// - An equipment criterion takes the assets in its area that match its keywords. When its area
+///   has none, it may take matching assets placed in no checklist area, but never another area's:
+///   the entrance's Doors do not take the karaoke rooms' doors.
 fn auto_links_for(item_key: &str, subsection_key: &str, assets: &[Asset]) -> Vec<i64> {
-    let area = area_keywords(subsection_key);
-    // The karaoke rooms are named R-*/M-* rather than "K-Room", so they are recognised by name too.
-    let in_area: Vec<&Asset> = assets.iter()
-        .filter(|asset| asset.in_area(area) || (subsection_key == "k_room" && crate::locations::is_k_room(&asset.location)))
-        .collect();
-    if in_area.is_empty() {
-        // No recognisable area for this outlet: leave the criterion empty for the user to fill.
-        // For clearly equipment-specific criteria still try an outlet-wide keyword match.
-        if let Some(keywords) = equipment_keywords(item_key) {
-            return assets.iter().filter(|asset| asset.matches_keyword(keywords)).map(|asset| asset.id).collect();
-        }
-        return Vec::new();
-    }
+    let in_area: Vec<&Asset> = assets.iter().filter(|asset| asset.belongs_to(subsection_key)).collect();
     match equipment_keywords(item_key) {
         Some(keywords) => {
             let matched: Vec<i64> = in_area.iter().filter(|asset| asset.matches_keyword(keywords)).map(|asset| asset.id).collect();
             if !matched.is_empty() {
-                matched
-            } else {
-                // Keyword found nothing in the area; try the whole outlet before giving up.
-                assets.iter().filter(|asset| asset.matches_keyword(keywords)).map(|asset| asset.id).collect()
+                return matched;
             }
+            assets.iter()
+                .filter(|asset| !asset.has_area() && asset.matches_keyword(keywords))
+                .map(|asset| asset.id)
+                .collect()
         }
-        // Area-condition criterion (floors, cleanliness, …): every asset in the area is relevant.
         None => in_area.iter().map(|asset| asset.id).collect(),
     }
 }
@@ -234,6 +243,20 @@ pub fn auto_attach(db: &Db, outlet: &str) -> R<()> {
         }
     }
     Ok(())
+}
+
+/// Rebuild the links of every outlet that was never edited by hand, after a change to how assets
+/// are matched. An automatic build writes all of an outlet's links at one time; a hand edit writes
+/// its own later time, so an outlet whose links carry more than one time is left as edited.
+pub fn rebuild_unedited_links(db: &Db) -> R<usize> {
+    let outlets = db.rows(
+        "SELECT outlet_code FROM checklist_asset_links GROUP BY outlet_code HAVING COUNT(DISTINCT created_at) = 1",
+        params![],
+    )?;
+    for row in &outlets {
+        auto_attach(db, &row.str("outlet_code"))?;
+    }
+    Ok(outlets.len())
 }
 
 /// Replace the asset links of one criterion (a hand edit).
