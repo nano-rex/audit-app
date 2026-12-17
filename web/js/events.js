@@ -666,7 +666,7 @@ checklistContainer?.addEventListener("click", (event) => {
     passAllButton.closest("[data-equipment-id]").querySelectorAll(".criteria-row").forEach((row) => {
       const checkbox = row.querySelector("[data-inspection-check]");
       const notes = row.querySelector('input[name*="-notes-"]');
-      if (checkbox.checked || checkbox.disabled || notes?.value.trim()) return;
+      if (checkbox.checked || checkbox.disabled || notes?.value.trim() || row.classList.contains("failing")) return;
       checkbox.checked = true;
       row.classList.add("passed");
       if (notes) notes.disabled = true;

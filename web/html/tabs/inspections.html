@@ -19,34 +19,42 @@
         </section>
         <section class="inspect-layout" data-guided-content hidden>
           <form class="panel inspection-form" id="inspection-form">
-            <h2>Guided Inspection</h2>
             <input name="inspectionSessionId" type="hidden">
-            <div data-current-schedule></div>
-            <div class="inspection-name-display" data-current-inspection-name>New inspection</div>
-            <div class="form-grid">
-              <label>Outlet<select name="outlet"></select></label>
-              <label>Auditor<input name="auditor" readonly placeholder="Signed-in account"></label>
-              <label>Inspection Date<input name="auditDate" type="date" required></label>
-              <label>Audit Time<input name="auditTime" type="time"></label>
-              <label>Audit Type<select name="auditType"></select></label>
-              <label>Remarks<textarea name="remarks" maxlength="5000" rows="3"></textarea></label>
-            </div>
-            <div class="progress-strip">
-              <span data-inspection-progress>0% complete</span>
+            <header class="inspection-head">
+              <p class="inspection-eyebrow"><span data-inspection-head-type>Guided inspection</span><span data-current-schedule></span><span class="inspection-name-display" data-current-inspection-name>New inspection</span></p>
+              <h2 data-inspection-head-outlet>Guided Inspection</h2>
+              <p class="inspection-head-meta" data-inspection-head-meta></p>
+            </header>
+            <details class="inspection-details" data-inspection-details>
+              <summary>Audit details <small data-inspection-details-hint></small></summary>
+              <div class="form-grid">
+                <label>Outlet<select name="outlet"></select></label>
+                <label>Auditor<input name="auditor" readonly placeholder="Signed-in account"></label>
+                <label>Inspection Date<input name="auditDate" type="date" required></label>
+                <label>Audit Time<input name="auditTime" type="time"></label>
+                <label>Audit Type<select name="auditType"></select></label>
+                <label>Remarks<textarea name="remarks" maxlength="5000" rows="3"></textarea></label>
+              </div>
+            </details>
+            <div class="progress-strip inspection-progress" data-inspection-progress-strip>
+              <span class="inspection-progress-text"><b data-inspection-progress>0% complete</b> <span data-inspection-progress-detail></span></span>
+              <span class="status-pill status-fail" data-inspection-failed-count hidden></span>
               <progress value="0" max="100" data-inspection-progress-bar></progress>
             </div>
-            <div class="inspection-filter">
+            <div class="inspection-filter" data-inspection-filter-panel>
               <label>Show<select data-inspection-filter-kind><option value="">All items</option><option value="asset">Fixed assets</option><option value="fixture">Variable assets</option></select></label>
               <label>Asset Type<select data-inspection-filter-category><option value="">All asset types</option></select></label>
               <p class="muted" data-inspection-filter-summary role="status"></p>
             </div>
-            <div class="zone-progress-list" data-inspection-zone-progress></div>
             <div class="checklist" data-checklist></div>
             <p class="form-message inspection-blockers" data-inspection-blockers role="status" hidden></p>
-            <footer class="form-actions">
+            <div class="inspection-secondary-actions">
               <button class="outline" type="button" data-back-to-schedules>Back to Scheduled Work</button>
               <a class="button-link outline disabled" data-export-inspection="pdf" data-download href="#">Export PDF</a>
               <a class="button-link outline disabled" data-export-inspection="xlsx" data-download href="#">Export Excel</a>
+            </div>
+            <footer class="form-actions inspection-actions">
+              <button class="outline" type="button" data-next-inspection-location hidden>Next location</button>
               <button class="primary" type="button" data-save-inspection-progress>Save Progress</button>
             </footer>
           </form>

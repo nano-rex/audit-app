@@ -420,7 +420,9 @@ function renderInspectionLocationItems(location) {
   const empty = all.length
     ? `<article class="check-item"><div><span>Filtered</span><strong>Nothing in this location matches the filter.</strong></div></article>`
     : `<article class="check-item"><div><span>Nothing to inspect</span><strong>No fixed or variable assets are assigned to this location.</strong></div></article>`;
-  container.innerHTML = (page.items.length ? page.items.map(inspectionItemCard).join("") : empty) + page.controls;
+  // A location's checklist is read by scrolling; the pager shows only when it has more than one page.
+  const pages = listPages.get(`inspection-location-${location}`)?.pages || 1;
+  container.innerHTML = (page.items.length ? page.items.map(inspectionItemCard).join("") : empty) + (pages > 1 ? page.controls : "");
   applyInspectionSessionItems();
   page.items.forEach((equipment) => {
     const rows = container.querySelectorAll(`[data-equipment-id="${equipment.id}"] [data-criterion]`);
@@ -441,6 +443,7 @@ function renderInspectionLocationItems(location) {
     if (row && inspectionAffectedDrafts.has(String(equipment.id))) row.dataset.affected = inspectionAffectedDrafts.get(String(equipment.id));
     if (row && equipment.groupCount > 1) renderAffectedAssets(row);
   });
+  syncCriteriaResults(container);
 }
 
 function matchesInspectionFilter(item) {
@@ -460,6 +463,9 @@ function renderInspectionFilter() {
   if (kind) kind.value = inspectionFilter.kind;
   const shown = inspectionItems.filter(matchesInspectionFilter).length;
   const filtered = Boolean(inspectionFilter.kind || inspectionFilter.category);
+  // A Standard checklist has no asset kinds or types to filter by.
+  const panel = document.querySelector("[data-inspection-filter-panel]");
+  if (panel) panel.hidden = inspectionItems.some((item) => item.checklist) || (!categories.length && !filtered);
   setText("[data-inspection-filter-summary]", filtered
     ? `Showing ${shown} of ${inspectionItems.length} items. Progress below counts the shown items; the whole checklist must be finished to complete the inspection.`
     : `${inspectionItems.length} items to inspect.`);
@@ -480,20 +486,14 @@ function checklistItemCard(item) {
   return `
     <article class="check-item inspection-item checklist-item${photoOfEveryAsset() ? " photo-every-asset" : ""}" data-equipment-id="${escapeAttr(String(item.id))}">
       <div>
-        <span>${escapeHtml(item.location)}</span>
         <strong>${escapeHtml(item.name)}</strong>
         ${item.description ? `<small class="muted">${escapeHtml(item.description)}</small>` : ""}
-        ${assets.length ? `<small class="muted">Assets: ${checklistAssetSummary(assets)}</small>` : `<small class="muted">No assets attached — set them in Settings → Standard Checklist</small>`}
+        ${assets.length ? `<small class="muted">Assets: ${checklistAssetSummary(assets)}</small>` : canEditChecklistSetup() ? `<small class="setup-hint">No assets attached — set them in Settings → Standard Checklist</small>` : ""}
       </div>
       <div class="image-field"><span class="image-field-label">Images${photoOfEveryAsset() ? "" : " <small class=\"muted\">(required if not passed)</small>"}</span><div class="image-tiles"><label class="image-pick"><input type="file" name="equipment-${escapeAttr(String(item.id))}-images" accept="image/*" capture="environment" multiple data-equipment-images aria-label="Add images"><span>Choose file</span></label><div class="saved-images" data-saved-images></div></div></div>
       <div class="criteria-row" data-criterion="${escapeAttr(criterion)}">
-        <label><input type="checkbox" name="equipment-${escapeAttr(String(item.id))}-criterion-0" value="pass" data-inspection-check='${escapeAttr(JSON.stringify({
-          equipmentId: item.id,
-          name: item.name,
-          location: item.location,
-          criterion,
-        }))}'> Pass</label>
-        <input name="equipment-${escapeAttr(String(item.id))}-notes-0" placeholder="Remark if not passed">
+        ${criterionResult(`equipment-${escapeAttr(String(item.id))}-criterion-0`, { equipmentId: item.id, name: item.name, location: item.location, criterion }, item.name)}
+        <input name="equipment-${escapeAttr(String(item.id))}-notes-0" placeholder="Remark if not passed — what is wrong?">
       </div>
       ${assets.length ? `<section class="affected-assets" data-affected-assets hidden></section>` : ""}
     </article>
@@ -514,7 +514,8 @@ function inspectionItemCard(item) {
       <div class="image-field"><span class="image-field-label">Images${photoOfEveryAsset() ? "" : " <small class=\"muted\">(required if not passed)</small>"}</span><div class="image-tiles"><label class="image-pick"><input type="file" name="equipment-${item.id}-images" accept="image/*" capture="environment" multiple data-equipment-images aria-label="Add images"><span>Choose file</span></label><div class="saved-images" data-saved-images></div></div></div>
       ${criteria.map((criterion, index) => `
         <div class="criteria-row" data-criterion="${escapeAttr(criterion)}">
-          <label><input type="checkbox" name="equipment-${item.id}-criterion-${index}" value="pass" data-inspection-check='${escapeAttr(JSON.stringify({
+          <span class="criterion-name">${escapeHtml(criterion)}</span>
+          ${criterionResult(`equipment-${item.id}-criterion-${index}`, {
             equipmentId: item.id,
             name: item.name || item.asset_id || "Fixed asset",
             code: item.code || item.asset_id || "",
@@ -523,13 +524,64 @@ function inspectionItemCard(item) {
             location: item.location || item.zone || "",
             category: assetTypeOf(item),
             criterion,
-          }))}'> ${escapeHtml(criterion)}</label>
-          <input name="equipment-${item.id}-notes-${index}" placeholder="Remark if not passed">
+          }, criterion)}
+          <input name="equipment-${item.id}-notes-${index}" placeholder="Remark if not passed — what is wrong?">
         </div>
       `).join("")}
       ${item.groupCount > 1 ? `<section class="affected-assets" data-affected-assets hidden></section>` : ""}
     </article>
   `;
+}
+
+// A check's result as two buttons. "Pass" is the stored checkbox (ticked = passed); "Not passed"
+// opens the remark, which records the failure. Pressing the chosen one again clears the result.
+function criterionResult(inputName, checkData, label) {
+  return `<div class="criterion-result" role="group" aria-label="Result for ${escapeAttr(label || "this check")}">
+    <label class="result-pass"><input type="checkbox" name="${inputName}" value="pass" data-inspection-check='${escapeAttr(JSON.stringify(checkData))}'><span aria-hidden="true">✓</span> Pass</label>
+    <button type="button" class="result-fail" data-mark-fail aria-pressed="false"><span aria-hidden="true">✕</span> Not passed</button>
+  </div>`;
+}
+
+function criterionIsFailing(criterionRow) {
+  const notes = criterionRow.querySelector('input[name*="-notes-"]');
+  return criterionRow.classList.contains("failing") || Boolean(notes?.value.trim());
+}
+
+// Keeps each check's buttons in step with its stored result, after a draft or saved audit is shown.
+function syncCriteriaResults(scope = checklistContainer) {
+  scope?.querySelectorAll(".criteria-row").forEach((criterionRow) => {
+    const check = criterionRow.querySelector("[data-inspection-check]");
+    if (check?.checked) criterionRow.classList.remove("failing");
+    criterionRow.classList.toggle("passed", Boolean(check?.checked));
+    const failing = !check?.checked && criterionIsFailing(criterionRow);
+    criterionRow.classList.toggle("failed", failing);
+    criterionRow.querySelector("[data-mark-fail]")?.setAttribute("aria-pressed", String(failing));
+  });
+}
+
+function markCriterionFailed(button) {
+  const criterionRow = button.closest(".criteria-row");
+  const check = criterionRow.querySelector("[data-inspection-check]");
+  const notes = criterionRow.querySelector('input[name*="-notes-"]');
+  if (criterionIsFailing(criterionRow) && !check.checked) {
+    // Pressed again: back to unanswered, unless a remark was written (clear it first).
+    if (!notes?.value.trim()) criterionRow.classList.remove("failing");
+  } else {
+    if (check.checked) {
+      check.checked = false;
+      check.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+    criterionRow.classList.add("failing");
+    if (notes) notes.disabled = false;
+  }
+  // Show the remark before focusing it: it is hidden until the check is marked Not passed.
+  syncCriteriaResults(criterionRow.parentElement);
+  if (criterionRow.classList.contains("failed")) notes?.focus();
+  updateInspectionProgress();
+}
+
+function canEditChecklistSetup() {
+  return (currentUser?.permissions || []).includes("settings");
 }
 
 function renderInspectionImages(images) {
@@ -876,15 +928,23 @@ function statusForProgress(done, total) {
 function updateInspectionProgress() {
   const payload = collectInspectionPayload(false);
   const progress = inspectionProgress(payload);
+  const done = payload.items.filter(isInspectionItemComplete).length;
+  const failed = payload.items.filter((item) => !item.passed && !item.notApplicable && (item.notes || "").trim()).length;
   setText("[data-inspection-progress]", `${progress}% complete`);
+  setText("[data-inspection-progress-detail]", payload.items.length ? `${done} of ${payload.items.length} checked` : "");
+  const failedPill = document.querySelector("[data-inspection-failed-count]");
+  if (failedPill) {
+    failedPill.hidden = !failed;
+    failedPill.textContent = `${failed} not passed`;
+  }
   const bar = document.querySelector("[data-inspection-progress-bar]");
   if (bar) bar.value = progress;
+  syncCriteriaResults();
   updateInspectionStatusPills(payload);
   updateInspectionActions(progress, payload);
 }
 
 function updateInspectionStatusPills(payload) {
-  const summary = [];
   if (inspectionFilter.kind || inspectionFilter.category) {
     const shown = new Set(inspectionItems.filter(matchesInspectionFilter).map((item) => String(item.id)));
     payload = { ...payload, items: payload.items.filter((item) => shown.has(String(item.equipmentId))) };
@@ -919,11 +979,9 @@ function updateInspectionStatusPills(payload) {
       pill.className = `status-pill ${status.className}`;
       pill.textContent = `(${progress}%)`;
     }
-    summary.push(`<span class="status-pill ${status.className}">${escapeHtml(section.dataset.inspectionZone)} (${progress}%)</span>`);
     const tabStatus = [...document.querySelectorAll("[data-zone-tab-status]")].find((node) => node.dataset.zoneTabStatus === section.dataset.inspectionZone);
     if (tabStatus) tabStatus.textContent = `(${progress}%)`;
   });
-  setHtml("[data-inspection-zone-progress]", summary.join(""));
 }
 
 function openInspectionLocation(location) {
@@ -941,8 +999,56 @@ function openInspectionLocation(location) {
     section.hidden = section.dataset.inspectionLocation !== location;
   });
   document.querySelectorAll("[data-open-inspection-location]").forEach((button) => {
-    button.classList.toggle("active", button.dataset.openInspectionLocation === location);
+    const active = button.dataset.openInspectionLocation === location;
+    button.classList.toggle("active", active);
+    // On a phone the locations are one sideways-scrolling row: keep the open one in view.
+    const nav = button.parentElement;
+    if (active && nav && nav.scrollWidth > nav.clientWidth) nav.scrollLeft = Math.max(0, button.offsetLeft - nav.offsetLeft - 16);
   });
+  updateNextLocationButton(location);
+}
+
+// The location after this one, across zones, in the order the tabs show them.
+function nextInspectionLocation(location) {
+  const names = [...document.querySelectorAll("[data-open-inspection-location]")].map((button) => button.dataset.openInspectionLocation);
+  const index = names.indexOf(location);
+  return index >= 0 && index < names.length - 1 ? names[index + 1] : "";
+}
+
+function currentInspectionLocation() {
+  return [...document.querySelectorAll("[data-inspection-location]")].find((section) => !section.hidden)?.dataset.inspectionLocation || "";
+}
+
+function updateNextLocationButton(location = currentInspectionLocation()) {
+  const button = document.querySelector("[data-next-inspection-location]");
+  if (!button) return;
+  const next = nextInspectionLocation(location);
+  button.hidden = !next;
+  button.dataset.nextLocation = next;
+  button.textContent = next ? `Next: ${next} →` : "";
+}
+
+function goToNextInspectionLocation() {
+  const next = document.querySelector("[data-next-inspection-location]")?.dataset.nextLocation;
+  if (!next) return;
+  openInspectionLocation(next);
+  // Bring the new location's tabs into view, below the sticky progress bar.
+  document.querySelector("[data-checklist]")?.scrollIntoView({ block: "start", behavior: "smooth" });
+}
+
+// The audit's summary line above the checklist: what, where, when, and by whom.
+function updateInspectionHeading() {
+  const form = document.getElementById("inspection-form");
+  if (!form) return;
+  const outlet = form.elements.outlet;
+  const outletName = outlet.selectedOptions?.[0]?.textContent?.trim() || outlet.value || "Guided Inspection";
+  const type = form.elements.auditType.value;
+  setText("[data-inspection-head-type]", type ? `${type} audit` : "Guided inspection");
+  setText("[data-inspection-head-outlet]", outletName);
+  const time = form.elements.auditTime.value;
+  setText("[data-inspection-head-meta]", [form.elements.auditDate.value, time, form.elements.auditor.value].filter(Boolean).join(" · "));
+  const remarks = form.elements.remarks.value.trim();
+  setText("[data-inspection-details-hint]", remarks ? `· ${remarks.length > 60 ? `${remarks.slice(0, 60)}…` : remarks}` : "· date, time, remarks");
 }
 
 function activateInspectionZone(zoneName) {
@@ -983,7 +1089,8 @@ function inspectionItemNeedsPhoto(item) {
 function inspectionBlockers(payload) {
   if (!payload.items.length) return [];
   const unchecked = payload.items.filter((item) => !isInspectionItemComplete(item));
-  const needPhoto = [...new Set(payload.items.filter((item) => inspectionItemNeedsPhoto(item) && !(item.images || []).length).map((item) => item.section || "an item"))];
+  // Ask for photos of the checks already answered; an unanswered one is counted as still to tick.
+  const needPhoto = [...new Set(payload.items.filter((item) => isInspectionItemComplete(item) && inspectionItemNeedsPhoto(item) && !(item.images || []).length).map((item) => item.section || "an item"))];
   const blockers = [];
   if (unchecked.length) blockers.push(`${unchecked.length} check${unchecked.length === 1 ? "" : "s"} still to tick, or to give a remark if failed`);
   if (needPhoto.length) {
@@ -1013,7 +1120,7 @@ function updateInspectionActions(progress, payload) {
   const editable = (currentUser?.inspectionPermissions || []).includes("auditor") && !completed;
   if (button) button.disabled = !editable;
   // A completed or view-only checklist is shown as recorded.
-  checklistContainer?.querySelectorAll("[data-inspection-check], [data-equipment-images], [data-pass-all], [data-delete-inspection-image], [data-mark-inspection-image]").forEach((control) => { control.disabled = !editable; });
+  checklistContainer?.querySelectorAll("[data-inspection-check], [data-mark-fail], [data-equipment-images], [data-pass-all], [data-delete-inspection-image], [data-mark-inspection-image]").forEach((control) => { control.disabled = !editable; });
   if (!editable) checklistContainer?.querySelectorAll('input[name*="-notes-"]').forEach((control) => { control.disabled = true; });
   document.querySelectorAll("[data-export-inspection]").forEach((link) => {
     link.href = id ? `/api/inspection-sessions/${id}/export.${link.dataset.exportInspection}` : "#";
@@ -1105,7 +1212,9 @@ async function openInspectionSession(id, returnTo = null) {
   form.elements.auditType.disabled = true;
   form.elements.outlet.disabled = true;
   setInspectionSignatures(session.signatures || {});
+  document.querySelector("[data-inspection-details]")?.removeAttribute("open");
   await updateInspectionLocationSelect();
+  updateInspectionHeading();
   showTab("inspections");
   showInspectionSubtab("guided");
   showGuidedContent(true);
@@ -1138,3 +1247,20 @@ checklistContainer?.addEventListener("input", (event) => {
   const row = event.target.closest("[data-equipment-id]");
   if (row?.querySelector("[data-affected-assets]")) renderAffectedAssets(row);
 });
+
+checklistContainer?.addEventListener("click", (event) => {
+  const button = event.target.closest("[data-mark-fail]");
+  if (button && !button.disabled) markCriterionFailed(button);
+});
+
+document.querySelector("[data-next-inspection-location]")?.addEventListener("click", goToNextInspectionLocation);
+
+document.getElementById("inspection-form")?.addEventListener("input", (event) => {
+  if (event.target.closest("[data-inspection-details]")) updateInspectionHeading();
+});
+
+// A required detail left empty is inside the folded "Audit details": unfold it so it can be fixed.
+document.getElementById("inspection-form")?.addEventListener("invalid", (event) => {
+  const details = event.target.closest("[data-inspection-details]");
+  if (details) details.open = true;
+}, true);

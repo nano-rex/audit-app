@@ -1,0 +1,490 @@
+/* The guided inspection, after LS Operation Audit's audit wizard:
+   - a compact header (outlet, type, date, auditor) with the audit's details folded away;
+   - a progress bar that stays at the top while the checklist scrolls;
+   - one row of section tabs and one row of locations, without repeated status chips;
+   - each check answered with two buttons, Pass and Not passed; the remark (and the photo) appear
+     only for a check that did not pass;
+   - flat checklist rows with hairline dividers instead of cards inside cards;
+   - an action bar that stays at the bottom, with Next location.
+   Loaded after the other stylesheets; colours come from the tokens in base.css. */
+
+#inspection-form {
+  --pad: var(--panel-padding);
+  --pass: var(--success);
+  --pass-soft: color-mix(in srgb, var(--success) 12%, var(--surface));
+  --fail: var(--red);
+  --fail-soft: var(--red-soft);
+  padding-bottom: 0;
+}
+
+/* ---- Header ---- */
+
+.inspection-head {
+  display: grid;
+  gap: 2px;
+  margin-bottom: 10px;
+}
+
+.inspection-eyebrow {
+  display: flex;
+  flex-wrap: wrap;
+  margin: 0;
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+
+.inspection-eyebrow > span:empty {
+  display: none;
+}
+
+.inspection-eyebrow > span:not(:first-child)::before {
+  content: "·";
+  margin: 0 6px;
+}
+
+#inspection-form .inspection-eyebrow .inspection-name-display {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-size: inherit;
+  font-weight: 600;
+}
+
+.inspection-head h2 {
+  margin: 0;
+  font-size: clamp(20px, 4.8vw, 24px);
+  line-height: 1.2;
+}
+
+.inspection-head-meta {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13.5px;
+}
+
+.inspection-head-meta:empty {
+  display: none;
+}
+
+.inspection-details {
+  margin: 4px 0 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.inspection-details > summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 8px 12px;
+  font-size: 14px;
+  font-weight: 600;
+  list-style: none;
+  cursor: pointer;
+}
+
+.inspection-details > summary::-webkit-details-marker {
+  display: none;
+}
+
+.inspection-details > summary::before {
+  content: "▸";
+  color: var(--muted);
+  transition: transform 0.12s;
+}
+
+.inspection-details[open] > summary::before {
+  transform: rotate(90deg);
+}
+
+.inspection-details > summary small {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--muted);
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.inspection-details > .form-grid {
+  padding: 4px 12px 12px;
+}
+
+/* ---- Progress, stuck to the top while the checklist scrolls ---- */
+
+#inspection-form .inspection-progress {
+  position: sticky;
+  top: 0;
+  z-index: 6;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px 10px;
+  margin: 0 calc(-1 * var(--pad)) 14px;
+  padding: 10px var(--pad);
+  border-block: 1px solid var(--border);
+  background: color-mix(in srgb, var(--surface) 94%, transparent);
+  backdrop-filter: blur(6px);
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.inspection-progress-text b {
+  margin-right: 4px;
+  color: var(--text);
+  font-size: 15px;
+}
+
+#inspection-form .inspection-progress progress {
+  grid-column: 1 / -1;
+  height: 6px;
+}
+
+.status-pill.status-fail {
+  color: var(--fail);
+  background: var(--fail-soft);
+}
+
+.status-pill[hidden] {
+  display: none;
+}
+
+#inspection-form .inspection-filter[hidden] {
+  display: none;
+}
+
+/* ---- Sections and locations: one row each ---- */
+
+/* Not started is neutral; colour is kept for in progress (amber) and done (green). */
+#inspection-form .status-untouched {
+  color: var(--muted);
+  background: var(--surface-sunken);
+}
+
+#inspection-form .inspection-zone-tabs {
+  gap: 0;
+  margin-bottom: 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+#inspection-form .inspection-zone-tabs button {
+  min-height: 40px;
+  margin-bottom: -1px;
+  padding: 8px 14px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: none;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+#inspection-form .inspection-zone-tabs button.active {
+  border-bottom-color: var(--accent);
+  background: none;
+  color: var(--text);
+}
+
+#inspection-form .inspection-zone-tabs small {
+  font-weight: 400;
+}
+
+/* The zone's name is on its tab; the zone and location boxes become plain groups. */
+#inspection-form .inspection-zone,
+#inspection-form .inspection-location {
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+#inspection-form .inspection-zone > header {
+  display: none;
+}
+
+#inspection-form .inspection-location > header {
+  flex-direction: row;
+  align-items: center;
+  padding-top: 4px;
+}
+
+#inspection-form .inspection-location > header h4 {
+  font-size: 16px;
+}
+
+#inspection-form .inspection-location-nav {
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: 6px;
+}
+
+#inspection-form .inspection-location-nav button {
+  min-height: 40px;
+  padding: 6px 10px;
+  font-size: 14px;
+}
+
+#inspection-form .inspection-location-nav button span {
+  font-weight: 600;
+}
+
+/* ---- Checklist rows ---- */
+
+#inspection-form [data-location-items] {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+#inspection-form [data-location-items] > .check-item {
+  gap: 10px;
+  padding: 14px;
+  border: 0;
+  border-radius: 0;
+}
+
+#inspection-form [data-location-items] > .check-item + .check-item {
+  border-top: 1px solid var(--border);
+}
+
+#inspection-form .inspection-item > div:first-child {
+  display: grid;
+  gap: 2px;
+  padding-right: 0;
+}
+
+/* Room for Pass all only where an item has it (asset audits). */
+#inspection-form .inspection-item:has(> .pass-all) > div:first-child {
+  padding-right: 96px;
+}
+
+/* Photos come after the result and the remark they belong to. */
+#inspection-form .inspection-item > .image-field {
+  order: 2;
+}
+
+#inspection-form .inspection-item > .affected-assets {
+  order: 3;
+}
+
+#inspection-form .inspection-item > div:first-child small {
+  display: block;
+  line-height: 1.4;
+}
+
+#inspection-form .inspection-item .setup-hint {
+  color: var(--orange);
+  font-size: 12px;
+}
+
+#inspection-form .inspection-item .pass-all {
+  top: 10px;
+  right: 12px;
+}
+
+#inspection-form .criteria-row {
+  grid-template-columns: minmax(0, 1fr) minmax(220px, 300px);
+  gap: 8px 12px;
+  padding-top: 0;
+  border-top: 0;
+}
+
+/* A criterion of an asset: its wording, then its buttons, on one line; the remark below. */
+#inspection-form .criteria-row + .criteria-row {
+  padding-top: 8px;
+  border-top: 1px dashed var(--border);
+}
+
+#inspection-form .criteria-row .criterion-name {
+  color: var(--text);
+  font-size: 14px;
+}
+
+/* A Standard checklist item is its own criterion: the buttons take the row. */
+#inspection-form .checklist-item .criteria-row {
+  grid-template-columns: minmax(0, 340px);
+}
+
+#inspection-form .criteria-row > input[name*="-notes-"] {
+  grid-column: 1 / -1;
+  border-color: color-mix(in srgb, var(--fail) 40%, var(--border));
+  background: color-mix(in srgb, var(--fail-soft) 45%, var(--surface));
+}
+
+/* The remark shows only for a check marked Not passed (or one already holding a remark). */
+#inspection-form .criteria-row:not(.failed) > input[name*="-notes-"] {
+  display: none;
+}
+
+.criterion-result {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+#inspection-form .criterion-result > label,
+#inspection-form .criterion-result > button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 40px;
+  margin: 0;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  user-select: none;
+  transition: background-color 0.12s, border-color 0.12s, color 0.12s;
+}
+
+#inspection-form .criterion-result > label:hover,
+#inspection-form .criterion-result > button:hover {
+  background: var(--surface-alt);
+}
+
+/* The Pass checkbox stays the stored value but is drawn as the button. */
+#inspection-form .criterion-result > label input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+#inspection-form .criterion-result > label:focus-within {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+#inspection-form .criteria-row.passed .result-pass {
+  border-color: color-mix(in srgb, var(--pass) 50%, transparent);
+  background: var(--pass-soft);
+  color: var(--pass);
+}
+
+#inspection-form .criteria-row.failed .result-fail {
+  border-color: color-mix(in srgb, var(--fail) 50%, transparent);
+  background: var(--fail-soft);
+  color: var(--fail);
+}
+
+#inspection-form .criterion-result > label:has(input:disabled),
+#inspection-form .criterion-result > button:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+#inspection-form .criteria-row.passed {
+  color: inherit;
+}
+
+/* No photo field until a check fails (or every asset needs a photo), unless photos are saved. */
+#inspection-form .inspection-item:not(.photo-every-asset):not(:has(.criteria-row input[name*="-notes-"]:not(:placeholder-shown))) .image-field:not(:has(.saved-images > *)) {
+  display: none;
+}
+
+/* ---- Action bar, stuck to the bottom: Next location and Save / Complete ---- */
+
+#inspection-form .inspection-blockers {
+  margin-top: 14px;
+}
+
+.inspection-secondary-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+#inspection-form .inspection-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 6;
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin: 16px calc(-1 * var(--pad)) 0;
+  padding: 12px var(--pad);
+  border-top: 1px solid var(--border);
+  border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+  background: color-mix(in srgb, var(--surface) 94%, transparent);
+  backdrop-filter: blur(6px);
+}
+
+.inspection-actions [data-next-inspection-location] {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.inspection-actions [data-next-inspection-location][hidden] {
+  display: none;
+}
+
+@media (max-width: 1099px) {
+  #inspection-form .inspection-progress {
+    top: var(--topbar);
+  }
+}
+
+@media (max-width: 680px) {
+  #inspection-form {
+    --pad: 16px;
+  }
+
+  /* Phones: locations scroll sideways as one row of chips instead of a list a screen tall. */
+  #inspection-form .inspection-location-nav,
+  #inspection-form .inspection-location-nav.compact {
+    display: flex;
+    gap: 6px;
+    margin-inline: calc(-1 * var(--pad));
+    padding: 0 var(--pad) 4px;
+    overflow-x: auto;
+    scrollbar-width: thin;
+  }
+
+  #inspection-form .inspection-location-nav button {
+    flex: 0 0 auto;
+    max-width: 75vw;
+    white-space: nowrap;
+  }
+
+  #inspection-form .inspection-location-nav button span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  #inspection-form .criteria-row,
+  #inspection-form .checklist-item .criteria-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  #inspection-form [data-location-items] {
+    margin-inline: calc(-1 * var(--pad));
+    border-inline: 0;
+    border-radius: 0;
+  }
+
+  #inspection-form [data-location-items] > .check-item {
+    padding: 12px var(--pad);
+  }
+
+
+  .inspection-secondary-actions > * {
+    flex: 1 1 auto;
+    font-size: 13px;
+  }
+
+  #inspection-form .inspection-actions {
+    border-radius: 0;
+  }
+
+  #inspection-form .inspection-actions > * {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+}
