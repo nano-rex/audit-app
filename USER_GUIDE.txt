@@ -207,15 +207,16 @@ An administrator should configure these records before staff begin auditing:
    their findings. Use search and filters to narrow the list.
 4. Use Export PDF or Export Excel on Sign-off, in History, or in an open
    inspection to download it.
-   - Export PDF asks which report: Overall (the score, charts, grading by
-     location, the assets inspected charted by type, brand,
-     installation year, status, warranty, and expiry, each split into those
-     that passed every check and those with a failure; then findings and
-     signatures) or Selected locations (tick All locations or
-     the ones you want; each comes in full: every check and remark, photos,
-     and findings, then the signatures). In full reports each asset has its
-     own table of checks followed by its photos; an asset photographed in
-     no check shows its registered photo.
+   - Export PDF downloads one report that follows the audit's type: a
+     Standard audit covers the whole monthly checklist, a Detailed audit
+     the whole outlet, and an Ad-hoc audit only what it was scheduled for.
+     It starts with the score, charts, grading by location, and the assets
+     inspected charted by type, brand, installation year, status, warranty,
+     and expiry (each split into those that passed every check and those
+     with a failure). Then each location comes in full: its score, every
+     check and remark, photos, and findings. The signatures come last. Each
+     asset has its own table of checks followed by its photos; an asset
+     photographed in no check shows its registered photo.
    - The Excel file's first sheet, Overall, has the audit details, a row per
      location, and every finding. Each following sheet is one location in
      full: the audit details, every check with its result and remark, and

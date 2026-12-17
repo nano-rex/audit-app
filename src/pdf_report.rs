@@ -3,8 +3,9 @@
 //! They look like the web app: its font (Noto Sans), its colours (the organization's accent, soft
 //! panels, green / red results), and compact type so more fits on a page.
 //!
-//! One audit is printed by build_report (overall) or build_locations_report (chosen locations in
-//! full). A location report prints every audit of one location, each limited to that location.
+//! One audit is printed by build_report: its summary, then every location it covered in full, as
+//! its audit type set them. A location report prints every audit of one location, each limited
+//! to that location.
 
 use crate::activity::{duration_text, py_round};
 use crate::audits::rating_for_score;
@@ -439,6 +440,24 @@ impl Writer {
 
     /// Every check, one asset at a time: the asset's details and own table of checks, then its
     /// photos (those taken in the audit, or its registered photo when none was taken).
+    /// A Standard audit's location as a checklist: one table of every question with its result and
+    /// remark (naming the assets it found at fault), then the photos taken there.
+    fn criteria_checklist(&mut self, items: &[Value], with_photos: bool) -> R<()> {
+        self.heading("Checklist");
+        let mut rows = vec![vec![Value::str("Check"), Value::str("Result"), Value::str("Remark")]];
+        for check in items {
+            rows.push(vec![Value::str(check.at("item").text()), Value::str(exports::result_of(check)), Value::str(exports::remark_with_assets(check))]);
+        }
+        let list = self.table_flow(&rows, &[250.0, 50.0, 223.0], true, Some(1), &[], "BodyText", width());
+        self.add(Flow::Table(Box::new(list)));
+        self.add(Flow::Spacer(6.0));
+        if with_photos {
+            self.image_grid(&exports::check_photos(items))?;
+        }
+        self.add(Flow::Spacer(10.0));
+        Ok(())
+    }
+
     fn checklist(&mut self, items: &[Value], with_photos: bool, assets: &Value) -> R<()> {
         self.heading("Checklist");
         let empty = Value::object();
@@ -974,22 +993,55 @@ fn card_grid(cells: Vec<Vec<Flow>>, columns: usize) -> Flow {
 /// of their attributes, findings, and signatures.
 pub fn build_report(session: &Value, brand: &Value, summary: &Value, settings: &Value, parts: &[Part], assets: &Value) -> R<Vec<u8>> {
     let mut writer = Writer::new(brand, settings, true)?;
-    writer.letterhead("Facilities Audit Report")?;
+    writer.letterhead(report_title(session))?;
     writer.audit_details(session, None);
     let findings: Vec<Value> = session.at("findings").items().to_vec();
     writer.scorecard(summary, &findings);
     writer.charts(summary, parts, &findings);
-    // One grading row per location, then the assets by attribute; the location report has every check.
+    // A Standard audit's checks are the monthly checklist's questions, listed as a checklist; the
+    // other types check assets, each with its own table.
+    let standard = session.at("audit_type").text() == "Standard";
+    // One grading row per location, then (for an asset audit) the assets by attribute.
     writer.location_grading(session);
-    if !parts.is_empty() {
+    if !parts.is_empty() && !standard {
         writer.asset_attributes(session.at("items").items(), assets);
     }
-    writer.findings(&findings);
+    // Then every location the audit covered, in full: its score, every check and remark, photos,
+    // and findings. The audit's type set what it covers, so the report follows it.
+    for (index, part) in parts.iter().enumerate() {
+        writer.add(if index == 0 { Flow::PageBreak } else { Flow::CondPageBreak(260.0) });
+        location_banner(&mut writer, &format!("Location: {}", part.location));
+        writer.scorecard(&part.summary, &part.findings);
+        if standard {
+            writer.criteria_checklist(&part.items, true)?;
+        } else {
+            writer.checklist(&part.items, true, &part.assets)?;
+        }
+        writer.findings(&part.findings);
+        writer.add(Flow::Spacer(18.0));
+    }
+    // A finding filed under no location of the audit is still reported.
+    let placed: Vec<String> = parts.iter().flat_map(|part| part.findings.iter().map(|finding| finding.to_json())).collect();
+    let other: Vec<Value> = findings.iter().filter(|finding| !placed.contains(&finding.to_json())).cloned().collect();
+    if !other.is_empty() {
+        writer.add(Flow::CondPageBreak(260.0));
+        location_banner(&mut writer, if parts.is_empty() { "Findings" } else { "Other findings" });
+        writer.findings(&other);
+    }
     writer.add(Flow::CondPageBreak(130.0));
     writer.signatures(session)?;
     let reference = if session.at("audit_ref").truthy() { session.at("audit_ref").text() } else { "Draft audit".into() };
     let title = format!("Audit {}", if session.at("audit_ref").truthy() { session.at("audit_ref").text() } else { session.at("id").py_str() });
     Ok(writer.build(&reference, &title))
+}
+
+/// The report's name says what kind of audit it records.
+fn report_title(session: &Value) -> &'static str {
+    match session.at("audit_type").text().as_str() {
+        "Standard" => "Monthly Outlet Inspection Report",
+        "Ad-hoc" => "Ad-hoc Audit Report",
+        _ => "Facilities Audit Report",
+    }
 }
 
 /// A location's section starts with a solid accent banner, so each stands apart.
@@ -1004,39 +1056,6 @@ fn location_banner(writer: &mut Writer, text: &str) {
     banner.radius = 4.0;
     writer.add(Flow::Table(Box::new(banner)));
     writer.add(Flow::Spacer(6.0));
-}
-
-/// One audit, limited to the chosen locations, each in full: its score, every check and remark,
-/// photos, and findings.
-pub fn build_locations_report(session: &Value, parts: &[Part], brand: &Value, settings: &Value) -> R<Vec<u8>> {
-    let mut writer = Writer::new(brand, settings, true)?;
-    writer.letterhead("Audit Report — Selected Locations")?;
-    writer.audit_details(session, None);
-    let mut rows = vec![["Location", "Checks", "Failed", "Score", "Findings"].iter().map(|name| Value::str(*name)).collect::<Vec<_>>()];
-    for part in parts {
-        let summary = &part.summary;
-        rows.push(vec![
-            Value::str(&part.location),
-            summary.at("total").clone(),
-            summary.at("failed").clone(),
-            Value::str(format!("{}/100 · {}", summary.at("score").py_str(), summary.at("rating").text())),
-            Value::Int(part.findings.len() as i64),
-        ]);
-    }
-    writer.heading("Locations in this report");
-    writer.table(&rows, &[200.0, 60.0, 60.0, 130.0, 70.0], None, &[], "BodyText");
-    for (index, part) in parts.iter().enumerate() {
-        writer.add(if index == 0 { Flow::PageBreak } else { Flow::CondPageBreak(260.0) });
-        location_banner(&mut writer, &format!("Location: {}", part.location));
-        writer.scorecard(&part.summary, &part.findings);
-        writer.checklist(&part.items, true, &part.assets)?;
-        writer.findings(&part.findings);
-    }
-    writer.add(Flow::CondPageBreak(130.0));
-    writer.signatures(session)?;
-    let reference = if session.at("audit_ref").truthy() { session.at("audit_ref").text() } else { "Draft audit".into() };
-    let footer: String = format!("{reference} · {}", parts.iter().map(|part| part.location.as_str()).collect::<Vec<_>>().join(", ")).chars().take(90).collect();
-    Ok(writer.build(&footer, &format!("Audit {reference} locations")))
 }
 
 /// Every audit of one location: an overview, then each audit's checks, photos, and findings there.

@@ -523,7 +523,6 @@ fn exports_are_real_pdf_and_excel_files() {
     assert_eq!(client.patch(&format!("/api/inspection-sessions/{session}"), obj([("items", checks(asset, Some(&photo), false)), ("complete", true.into())])).0, 200);
     for (path, kind) in [
         (format!("/api/inspection-sessions/{session}/export.pdf"), "pdf"),
-        (format!("/api/inspection-sessions/{session}/export.pdf?location=Lobby"), "pdf"),
         (format!("/api/inspection-sessions/{session}/export.xlsx"), "xlsx"),
         ("/api/reports/export.pdf".into(), "pdf"),
         ("/api/reports/export.xlsx".into(), "xlsx"),
@@ -540,7 +539,6 @@ fn exports_are_real_pdf_and_excel_files() {
             assert!(!sheets.is_empty(), "{path}");
         }
     }
-    assert_eq!(client.raw("GET", &format!("/api/inspection-sessions/{session}/export.pdf?location=Nowhere"), b"", &[]).status, 400);
     assert_eq!(client.raw("GET", "/api/location-report.pdf?outlet=TST", b"", &[]).status, 400);
 }
 

@@ -653,13 +653,8 @@ fn inspection_read(ctx: &Ctx, viewer: &Value, rest: &str) -> R<Reply> {
         if suffix == "export.xlsx" {
             return Ok(download(crate::exports::inspection_xlsx(&session)?, XLSX, &format!("{name}.xlsx")));
         }
-        // Overall, or the chosen locations (?location=A&location=B) in full.
-        let chosen = ctx.param_all("location");
-        if chosen.is_empty() {
-            return Ok(download(crate::exports::inspection_pdf(&session)?, "application/pdf", &format!("{name}.pdf")));
-        }
-        let label = if chosen.len() == 1 { chosen[0].clone() } else { format!("{} locations", chosen.len()) };
-        return Ok(download(crate::exports::inspection_locations_pdf(&session, &chosen)?, "application/pdf", &format!("{name} - {label}.pdf")));
+        // One report, following the audit's type: what the audit covered, in full.
+        return Ok(download(crate::exports::inspection_pdf(&session)?, "application/pdf", &format!("{name}.pdf")));
     }
     let _ = rest;
     if !crate::common::is_digits(suffix) {

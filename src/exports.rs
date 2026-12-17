@@ -1,11 +1,11 @@
-//! Audit exports: one audit (overall, or chosen locations in full), every audit of one location,
+//! Audit exports: one audit (its summary and every location it covered), every audit of one location,
 //! and the Reports page, each as a PDF and an Excel workbook.
 
 use crate::accounts::branding_settings;
 use crate::audits::summarize;
 use crate::common::unique;
 use crate::db::{all_settings, load_value, marks, with_db};
-use crate::error::{bad, R};
+use crate::error::R;
 use crate::inspections::inspection_session;
 use crate::json::{obj, Value};
 use crate::sqlite::ToSql;
@@ -121,18 +121,6 @@ pub fn inspection_pdf(session: &Value) -> R<Vec<u8>> {
     let parts = session_locations(session).iter().map(|location| location_part(session, location, &settings)).collect::<R<Vec<_>>>()?;
     let assets = asset_records(session.at("items").items())?;
     crate::pdf_report::build_report(session, &branding_settings()?, &summary, &settings, &parts, &assets)
-}
-
-/// The chosen locations of one audit in full: every check and remark, photos, and findings.
-pub fn inspection_locations_pdf(session: &Value, locations: &[String]) -> R<Vec<u8>> {
-    let known = session_locations(session);
-    let chosen = unique(locations.iter().cloned());
-    if chosen.is_empty() || chosen.iter().any(|location| !known.contains(location)) {
-        return Err(bad("Choose locations from this audit"));
-    }
-    let settings = app_settings()?;
-    let parts = chosen.iter().map(|location| location_part(session, location, &settings)).collect::<R<Vec<_>>>()?;
-    crate::pdf_report::build_locations_report(session, &parts, &branding_settings()?, &settings)
 }
 
 /// Every completed audit of an outlet that covered the location, each limited to it.
