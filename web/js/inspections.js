@@ -478,7 +478,7 @@ function checklistItemCard(item) {
   const assets = item.members || [];
   const criterion = item.name;
   return `
-    <article class="check-item inspection-item checklist-item" data-equipment-id="${escapeAttr(String(item.id))}">
+    <article class="check-item inspection-item checklist-item${photoOfEveryAsset() ? " photo-every-asset" : ""}" data-equipment-id="${escapeAttr(String(item.id))}">
       <div>
         <span>${escapeHtml(item.location)}</span>
         <strong>${escapeHtml(item.name)}</strong>
@@ -504,7 +504,7 @@ function inspectionItemCard(item) {
   if (item.checklist) return checklistItemCard(item);
   const criteria = parseInspectionCriteria(item.inspection_criteria);
   return `
-    <article class="check-item inspection-item" data-equipment-id="${item.id}">
+    <article class="check-item inspection-item${photoOfEveryAsset() ? " photo-every-asset" : ""}" data-equipment-id="${item.id}">
       <div>
         <span>${escapeHtml(item.kind === "fixture" ? "Variable asset" : "Fixed asset")} | ${escapeHtml(assetTypeOf(item) || "No asset type")} | ${escapeHtml(item.groupCount > 1 ? `${item.groupCount} assets` : item.code || item.asset_id || "")}</span>
         <strong>${escapeHtml(item.name || item.asset_id || "Fixed asset")}${item.groupCount > 1 ? ` <span class="group-count">×${item.groupCount}</span>` : ""}</strong>

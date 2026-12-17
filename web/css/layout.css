@@ -249,6 +249,12 @@
   outline-offset: 2px;
 }
 
+/* An inspection item offers "Choose file" only once a remark (a failed check) is entered,
+   unless the workflow option asks for a photo of every asset. */
+.inspection-item:not(.photo-every-asset):not(:has(.criteria-row input[name*="-notes-"]:not(:placeholder-shown))) .image-pick {
+  display: none;
+}
+
 /* The real file input covers the tile, so a tap, click, or keyboard press opens the picker. */
 .image-pick input[type="file"] {
   position: absolute;
